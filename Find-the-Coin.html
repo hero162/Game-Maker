@@ -1,0 +1,318 @@
+```html
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Game Maker - Find the Coin</title>
+
+<style>
+    body {
+        margin: 0;
+        padding: 20px;
+        background: linear-gradient(135deg, #063b1b, #12843a);
+        color: white;
+        font-family: Arial, sans-serif;
+        text-align: center;
+    }
+
+    h1 {
+        font-size: 38px;
+        text-shadow: 2px 2px #002b10;
+    }
+
+    .game {
+        max-width: 650px;
+        margin: 20px auto;
+        padding: 25px;
+        background: #075b29;
+        border: 4px solid white;
+        border-radius: 20px;
+    }
+
+    .coin {
+        font-size: 65px;
+        margin: 15px;
+    }
+
+    .cups {
+        display: flex;
+        justify-content: center;
+        gap: 15px;
+        margin: 35px 0;
+    }
+
+    .cup {
+        width: 120px;
+        height: 125px;
+        border: none;
+        background: transparent;
+        font-size: 85px;
+        cursor: pointer;
+        transition: transform 0.4s;
+    }
+
+    .cup:hover {
+        transform: translateY(-10px);
+    }
+
+    .cup:disabled {
+        cursor: default;
+    }
+
+    .cup.selected {
+        outline: 3px solid yellow;
+        border-radius: 15px;
+    }
+
+    button.control {
+        padding: 13px 25px;
+        margin: 10px;
+        border: none;
+        border-radius: 10px;
+        background: #ffe43b;
+        font-size: 18px;
+        font-weight: bold;
+        cursor: pointer;
+    }
+
+    #message {
+        min-height: 35px;
+        font-size: 21px;
+        font-weight: bold;
+    }
+
+    .stats {
+        font-size: 20px;
+        margin: 12px;
+    }
+
+    @media(max-width: 450px) {
+        .cup {
+            width: 85px;
+            font-size: 65px;
+        }
+
+        .cups {
+            gap: 5px;
+        }
+    }
+</style>
+</head>
+
+<body>
+
+<h1>🎮 GAME MAKER</h1>
+
+<div class="game">
+
+    <h2>🪙 Find the Coin!</h2>
+
+    <div class="stats">
+        Score: <span id="score">0</span>
+    </div>
+
+    <div class="stats">
+        Round: <span id="round">1</span>
+    </div>
+
+    <p>Watch carefully! Remember which cup has the coin.</p>
+
+    <div class="coin" id="coin">🪙</div>
+
+    <h2 id="instruction">Get ready!</h2>
+
+    <div class="cups" id="cups">
+
+        <button class="cup" data-position="0" onclick="chooseCup(0)">🥤</button>
+
+        <button class="cup" data-position="1" onclick="chooseCup(1)">🥤</button>
+
+        <button class="cup" data-position="2" onclick="chooseCup(2)">🥤</button>
+
+    </div>
+
+    <p id="message">Press Start Game to begin.</p>
+
+    <button class="control" onclick="startGame()">
+        ▶ Start Game
+    </button>
+
+    <button class="control" onclick="startGame()">
+        🔄 Restart
+    </button>
+
+</div>
+
+<script>
+let coinPosition = 0;
+let score = 0;
+let round = 1;
+let gameActive = false;
+let cups = [];
+let shuffleCount = 0;
+
+const coin = document.getElementById("coin");
+const instruction = document.getElementById("instruction");
+const message = document.getElementById("message");
+
+function updateCups() {
+    cups = [...document.querySelectorAll(".cup")];
+
+    cups.forEach((cup, index) => {
+        cup.dataset.position = index;
+    });
+}
+
+function startGame() {
+    score = 0;
+    round = 1;
+
+    document.getElementById("score").textContent = score;
+    document.getElementById("round").textContent = round;
+
+    gameActive = false;
+
+    updateCups();
+
+    cups.forEach(cup => {
+        cup.disabled = true;
+        cup.textContent = "🥤";
+        cup.classList.remove("selected");
+    });
+
+    coin.style.display = "block";
+    coin.textContent = "🪙";
+
+    instruction.textContent = "Watch the coin!";
+    message.textContent = "The coin is going under one cup.";
+
+    coinPosition = Math.floor(Math.random() * 3);
+
+    cups[coinPosition].textContent = "🪙";
+
+    setTimeout(() => {
+        cups.forEach(cup => cup.textContent = "🥤");
+        coin.style.display = "none";
+
+        shuffleCups(5 + round);
+    }, 1300);
+}
+
+function shuffleCups(count) {
+    if (count <= 0) {
+        gameActive = true;
+
+        cups.forEach(cup => cup.disabled = false);
+
+        instruction.textContent = "Find the coin!";
+        message.textContent = "Choose cup 1, 2, or 3!";
+
+        return;
+    }
+
+    instruction.textContent = "Shuffling...";
+
+    let first = Math.floor(Math.random() * 3);
+    let second = Math.floor(Math.random() * 3);
+
+    while (second === first) {
+        second = Math.floor(Math.random() * 3);
+    }
+
+    // Swap the cup positions visually.
+    const firstCup = cups[first];
+    const secondCup = cups[second];
+
+    const temp = document.createElement("span");
+    firstCup.before(temp);
+    secondCup.before(firstCup);
+    temp.replaceWith(secondCup);
+
+    updateCups();
+
+    // Track the coin's new position.
+    if (coinPosition === first) {
+        coinPosition = second;
+    } else if (coinPosition === second) {
+        coinPosition = first;
+    }
+
+    setTimeout(() => shuffleCups(count - 1), 650);
+}
+
+function chooseCup(position) {
+    if (!gameActive) return;
+
+    gameActive = false;
+
+    const selectedCup = cups[position];
+
+    cups.forEach(cup => cup.disabled = true);
+
+    selectedCup.classList.add("selected");
+
+    if (position === coinPosition) {
+        score++;
+
+        message.textContent = "🏆 Correct! You found the coin!";
+        selectedCup.textContent = "🪙";
+
+    } else {
+        message.textContent = "❌ Not quite! Here is the coin.";
+        cups[coinPosition].textContent = "🪙";
+    }
+
+    document.getElementById("score").textContent = score;
+
+    if (round === 10) {
+        setTimeout(() => {
+            instruction.textContent = "Game Complete!";
+            message.textContent =
+                "🏆 Final Score: " + score + " / 10";
+        }, 1200);
+
+        return;
+    }
+
+    round++;
+
+    document.getElementById("round").textContent = round;
+
+    setTimeout(() => {
+        startNextRound();
+    }, 1800);
+}
+
+function startNextRound() {
+    cups.forEach(cup => {
+        cup.textContent = "🥤";
+        cup.classList.remove("selected");
+        cup.disabled = true;
+    });
+
+    coin.style.display = "block";
+    coin.textContent = "🪙";
+
+    instruction.textContent = "Watch carefully!";
+    message.textContent = "The next round is starting.";
+
+    coinPosition = Math.floor(Math.random() * 3);
+
+    cups[coinPosition].textContent = "🪙";
+
+    setTimeout(() => {
+        cups.forEach(cup => cup.textContent = "🥤");
+        coin.style.display = "none";
+
+        shuffleCups(5 + round);
+    }, 1300);
+}
+
+updateCups();
+
+</script>
+
+</body>
+</html>
+```
