@@ -1,0 +1,274 @@
+```html
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Game Maker - Money Addition</title>
+
+<style>
+    body {
+        margin: 0;
+        padding: 20px;
+        font-family: Arial, sans-serif;
+        text-align: center;
+        background: linear-gradient(135deg, #063b1b, #12843a);
+        color: white;
+    }
+
+    h1 {
+        font-size: 36px;
+        text-shadow: 2px 2px #002b10;
+    }
+
+    .game {
+        max-width: 500px;
+        margin: 20px auto;
+        padding: 25px;
+        background: #075b29;
+        border: 4px solid white;
+        border-radius: 20px;
+    }
+
+    .money {
+        display: flex;
+        flex-wrap: wrap;
+        justify-content: center;
+        gap: 12px;
+        margin: 25px 0;
+    }
+
+    .coin {
+        width: 95px;
+        height: 95px;
+        border-radius: 50%;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        background: #f8d66d;
+        border: 5px solid #c99a28;
+        color: #382700;
+        font-weight: bold;
+        box-sizing: border-box;
+    }
+
+    .bill {
+        width: 135px;
+        height: 75px;
+        border: 4px solid #a5e6a9;
+        border-radius: 8px;
+        background: #c5f5c7;
+        color: #075b29;
+        display: flex;
+        flex-direction: column;
+        justify-content: center;
+        font-size: 23px;
+        font-weight: bold;
+    }
+
+    #question {
+        font-size: 23px;
+        font-weight: bold;
+    }
+
+    input {
+        width: 180px;
+        padding: 12px;
+        margin: 10px;
+        border-radius: 8px;
+        border: 2px solid #ddd;
+        font-size: 22px;
+        text-align: center;
+    }
+
+    button {
+        padding: 12px 20px;
+        margin: 8px 4px;
+        border: none;
+        border-radius: 9px;
+        font-size: 17px;
+        font-weight: bold;
+        cursor: pointer;
+    }
+
+    .check {
+        background: #ffe43b;
+    }
+
+    .restart {
+        background: white;
+        color: #075b29;
+    }
+
+    #message {
+        min-height: 35px;
+        font-size: 20px;
+        font-weight: bold;
+    }
+
+    .stats {
+        font-size: 20px;
+        margin: 12px;
+    }
+</style>
+</head>
+
+<body>
+
+<h1>🎮 GAME MAKER</h1>
+
+<div class="game">
+    <h2>💵 Money Addition Challenge</h2>
+
+    <div class="stats">
+        Score: <span id="score">0</span>
+    </div>
+
+    <div class="stats">
+        Question: <span id="number">1</span> / 10
+    </div>
+
+    <p id="question">How much money is there?</p>
+
+    <div class="money" id="money"></div>
+
+    <label for="answer">Total amount in dollars:</label><br>
+    <input id="answer" type="number"
+           min="0" step="0.01"
+           placeholder="e.g. 0.41">
+
+    <br>
+
+    <button class="check" onclick="checkAnswer()">
+        Check Answer
+    </button>
+
+    <button class="restart" onclick="startGame()">
+        🔄 Restart
+    </button>
+
+    <p id="message" aria-live="polite"></p>
+</div>
+
+<script>
+const moneyItems = [
+    { name: "Penny", cents: 1, symbol: "1¢", type: "coin" },
+    { name: "Nickel", cents: 5, symbol: "5¢", type: "coin" },
+    { name: "Dime", cents: 10, symbol: "10¢", type: "coin" },
+    { name: "Quarter", cents: 25, symbol: "25¢", type: "coin" },
+    { name: "One-dollar bill", cents: 100, symbol: "$1", type: "bill" },
+    { name: "Five-dollar bill", cents: 500, symbol: "$5", type: "bill" }
+];
+
+let correctCents = 0;
+let score = 0;
+let questionNumber = 1;
+let answered = false;
+
+function makeQuestion() {
+    correctCents = 0;
+    answered = false;
+
+    const moneyBox = document.getElementById("money");
+    moneyBox.innerHTML = "";
+
+    // Each question contains 2 to 5 money items.
+    const count = Math.floor(Math.random() * 4) + 2;
+
+    for (let i = 0; i < count; i++) {
+        const item = moneyItems[
+            Math.floor(Math.random() * moneyItems.length)
+        ];
+
+        correctCents += item.cents;
+
+        const display = document.createElement("div");
+        display.className = item.type;
+
+        if (item.type === "coin") {
+            display.className = "coin";
+        } else {
+            display.className = "bill";
+        }
+
+        display.innerHTML =
+            "<strong>" + item.symbol + "</strong>" +
+            "<small>" + item.name + "</small>";
+
+        moneyBox.appendChild(display);
+    }
+
+    document.getElementById("answer").value = "";
+    document.getElementById("message").textContent =
+        "Count the money and add it together!";
+    document.getElementById("answer").focus();
+}
+
+function checkAnswer() {
+    if (answered) return;
+
+    const input = document.getElementById("answer");
+    const message = document.getElementById("message");
+
+    if (input.value.trim() === "") {
+        message.textContent = "Please enter an amount.";
+        return;
+    }
+
+    const value = Number(input.value);
+
+    if (!Number.isFinite(value) || value < 0) {
+        message.textContent = "Enter a valid dollar amount.";
+        return;
+    }
+
+    // Convert dollars to cents to avoid decimal rounding errors.
+    const enteredCents = Math.round(value * 100);
+
+    if (enteredCents === correctCents) {
+        score++;
+        answered = true;
+
+        document.getElementById("score").textContent = score;
+        message.textContent = "✅ Correct! Great job!";
+
+        if (questionNumber === 10) {
+            message.textContent =
+                "🏆 Game complete! Your score: " + score + " / 10";
+            return;
+        }
+
+        questionNumber++;
+        document.getElementById("number").textContent =
+            questionNumber;
+
+        setTimeout(makeQuestion, 1200);
+    } else {
+        message.textContent =
+            "❌ Try again! Count each coin and bill.";
+    }
+}
+
+function startGame() {
+    score = 0;
+    questionNumber = 1;
+
+    document.getElementById("score").textContent = score;
+    document.getElementById("number").textContent = questionNumber;
+
+    makeQuestion();
+}
+
+document.getElementById("answer").addEventListener("keydown", function(event) {
+    if (event.key === "Enter") {
+        checkAnswer();
+    }
+});
+
+startGame();
+</script>
+
+</body>
+</html>
+```

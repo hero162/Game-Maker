@@ -1,0 +1,1979 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Legend of Game Maker - World 1-4</title>
+
+<style>
+    * {
+        box-sizing: border-box;
+    }
+
+    html, body {
+        margin: 0;
+        padding: 0;
+        background: #111;
+        color: white;
+        font-family: Arial, sans-serif;
+        overflow: hidden;
+    }
+
+    #wrap {
+        width: 100vw;
+        height: 100vh;
+        display: flex;
+        flex-direction: column;
+    }
+
+    #game {
+        display: block;
+        width: 100vw;
+        height: calc(100vh - 52px);
+        image-rendering: pixelated;
+        image-rendering: crisp-edges;
+        background: #222;
+    }
+
+    #controls {
+        height: 52px;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        gap: 22px;
+        background: #151515;
+        border-top: 2px solid #333;
+        font-size: 14px;
+        flex-wrap: wrap;
+    }
+
+    .key {
+        padding: 4px 8px;
+        border: 1px solid #777;
+        border-radius: 5px;
+        background: #292929;
+        font-weight: bold;
+    }
+
+    #overlay {
+        position: fixed;
+        inset: 0;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        background: rgba(0,0,0,.72);
+        z-index: 5;
+    }
+
+    #panel {
+        width: min(620px, 90vw);
+        padding: 28px;
+        text-align: center;
+        background: #202020;
+        border: 3px solid white;
+        box-shadow: 0 0 30px black;
+    }
+
+    #panel h1 {
+        margin-top: 0;
+        font-size: 34px;
+    }
+
+    #panel p {
+        line-height: 1.5;
+    }
+
+    button {
+        border: 2px solid white;
+        background: #333;
+        color: white;
+        padding: 12px 24px;
+        font-size: 18px;
+        cursor: pointer;
+        border-radius: 6px;
+    }
+
+    button:hover {
+        background: #555;
+    }
+
+    .hidden {
+        display: none !important;
+    }
+</style>
+</head>
+
+<body>
+
+<div id="wrap">
+    <canvas id="game" width="1100" height="620"></canvas>
+
+    <div id="controls">
+        <span><span class="key">A/D</span> or <span class="key">←/→</span> Move</span>
+        <span><span class="key">W</span> <span class="key">↑</span> <span class="key">Space</span> Jump</span>
+        <span><span class="key">J</span> / <span class="key">X</span> Battle Arm</span>
+        <span>🔥 Fire Shield: ACTIVE</span>
+    </div>
+</div>
+
+<div id="overlay">
+    <div id="panel">
+        <h1 id="title">WORLD 1-4</h1>
+        <p id="message">
+            Enter the castle.<br>
+            Survive the hazards and defeat the boss.
+        </p>
+        <p>
+            🔥 Game Maker's Battle Arm Fire Shield protects him from fire hazards.
+        </p>
+        <button id="startBtn">START LEVEL</button>
+    </div>
+</div>
+
+<script>
+"use strict";
+
+const canvas = document.getElementById("game");
+const ctx = canvas.getContext("2d");
+
+const W = canvas.width;
+const H = canvas.height;
+
+const overlay = document.getElementById("overlay");
+const title = document.getElementById("title");
+const message = document.getElementById("message");
+const startBtn = document.getElementById("startBtn");
+
+const keys = {};
+const previousKeys = {};
+
+window.addEventListener("keydown", e => {
+    keys[e.key.toLowerCase()] = true;
+
+    if (
+        ["arrowup", "arrowdown", "arrowleft", "arrowright", " "].includes(
+            e.key.toLowerCase()
+        )
+    ) {
+        e.preventDefault();
+    }
+});
+
+window.addEventListener("keyup", e => {
+    keys[e.key.toLowerCase()] = false;
+});
+
+function justPressed(...names) {
+    return names.some(n => keys[n] && !previousKeys[n]);
+}
+
+/* =========================================================
+   GAME STATE
+========================================================= */
+
+let running = false;
+let finished = false;
+let dead = false;
+
+let score = 0;
+let coins = 0;
+let lives = 3;
+
+let cameraX = 0;
+
+const WORLD_WIDTH = 7600;
+
+/* =========================================================
+   GAME MAKER
+========================================================= */
+
+const player = {
+    x: 100,
+    y: 400,
+
+    width: 42,
+    height: 64,
+
+    vx: 0,
+    vy: 0,
+
+    acceleration: 0.65,
+    maxSpeed: 6,
+
+    jumpPower: 13,
+
+    grounded: false,
+    facing: 1,
+
+    invincible: 0,
+
+    attacking: false,
+    attackTimer: 0,
+    attackCooldown: 0,
+
+    fireShield: true,
+    shieldFlash: 0
+};
+
+/* =========================================================
+   CASTLE LEVEL
+========================================================= */
+
+const platforms = [
+
+    /* Opening */
+    {x:0, y:540, width:900, height:80},
+    {x:1000, y:540, width:800, height:80},
+
+    /* First lava section */
+    {x:1900, y:540, width:750, height:80},
+
+    /* Middle castle */
+    {x:2750, y:540, width:900, height:80},
+
+    /* Hazard section */
+    {x:3750, y:540, width:800, height:80},
+
+    /* Final hallway */
+    {x:4650, y:540, width:1000, height:80},
+
+    /* Boss chamber */
+    {x:5800, y:540, width:1800, height:80},
+
+    /* Raised platforms */
+    {x:300, y:430, width:190, height:24},
+    {x:650, y:370, width:180, height:24},
+
+    {x:1120, y:420, width:220, height:24},
+    {x:1450, y:350, width:190, height:24},
+
+    {x:2050, y:420, width:220, height:24},
+    {x:2350, y:350, width:190, height:24},
+
+    {x:2900, y:420, width:220, height:24},
+    {x:3250, y:350, width:200, height:24},
+
+    {x:3900, y:420, width:220, height:24},
+    {x:4250, y:350, width:200, height:24},
+
+    {x:4900, y:420, width:220, height:24},
+    {x:5250, y:350, width:220, height:24},
+
+    /* Boss chamber platforms */
+    {x:6000, y:420, width:250, height:24},
+    {x:6500, y:380, width:250, height:24},
+    {x:7000, y:430, width:250, height:24}
+];
+
+/* =========================================================
+   LAVA / FIRE HAZARDS
+========================================================= */
+
+const lavaZones = [
+    {x:900, y:540, width:100, height:80},
+    {x:1800, y:540, width:100, height:80},
+    {x:2650, y:540, width:100, height:80},
+    {x:3650, y:540, width:100, height:80},
+    {x:4550, y:540, width:100, height:80}
+];
+
+const fireBars = [
+    {
+        x:1550,
+        y:245,
+        length:90,
+        angle:0,
+        speed:0.035,
+        radius:85
+    },
+    {
+        x:2400,
+        y:250,
+        length:100,
+        angle:1,
+        speed:-0.04,
+        radius:90
+    },
+    {
+        x:3400,
+        y:245,
+        length:110,
+        angle:0,
+        speed:0.045,
+        radius:95
+    },
+    {
+        x:4400,
+        y:250,
+        length:105,
+        angle:1,
+        speed:-0.045,
+        radius:95
+    }
+];
+
+const fireballs = [];
+
+function createFireball(x, y, vx, vy) {
+    fireballs.push({
+        x,
+        y,
+        vx,
+        vy,
+        radius:12,
+        life:500
+    });
+}
+
+/* =========================================================
+   ENEMIES
+========================================================= */
+
+const enemies = [
+    {x:430, y:475, width:44, height:44, vx:1.2, alive:true},
+    {x:730, y:475, width:44, height:44, vx:-1.2, alive:true},
+
+    {x:1160, y:475, width:44, height:44, vx:1.3, alive:true},
+    {x:1510, y:475, width:44, height:44, vx:-1.2, alive:true},
+
+    {x:2020, y:475, width:44, height:44, vx:1.2, alive:true},
+    {x:2390, y:475, width:44, height:44, vx:-1.3, alive:true},
+
+    {x:2920, y:475, width:44, height:44, vx:1.3, alive:true},
+    {x:3350, y:475, width:44, height:44, vx:-1.2, alive:true},
+
+    {x:3900, y:475, width:44, height:44, vx:1.2, alive:true},
+    {x:4320, y:475, width:44, height:44, vx:-1.3, alive:true},
+
+    {x:4880, y:475, width:44, height:44, vx:1.3, alive:true},
+    {x:5300, y:475, width:44, height:44, vx:-1.2, alive:true}
+];
+
+/* =========================================================
+   BOSS
+========================================================= */
+
+const boss = {
+    x:6250,
+    y:415,
+
+    width:100,
+    height:125,
+
+    vx:2.0,
+    vy:0,
+
+    health:10,
+    maxHealth:10,
+
+    alive:true,
+
+    attackTimer:90,
+    jumpTimer:180,
+
+    direction:-1,
+
+    hitFlash:0
+};
+
+/* =========================================================
+   COINS
+========================================================= */
+
+const coinList = [
+    {x:360,y:380,taken:false},
+    {x:710,y:320,taken:false},
+
+    {x:1180,y:370,taken:false},
+    {x:1500,y:300,taken:false},
+
+    {x:2080,y:370,taken:false},
+    {x:2400,y:300,taken:false},
+
+    {x:2950,y:370,taken:false},
+    {x:3300,y:300,taken:false},
+
+    {x:3950,y:370,taken:false},
+    {x:4300,y:300,taken:false},
+
+    {x:4950,y:370,taken:false},
+    {x:5300,y:300,taken:false},
+
+    {x:6100,y:370,taken:false},
+    {x:6600,y:330,taken:false},
+    {x:7100,y:380,taken:false}
+];
+
+/* =========================================================
+   GOAL
+========================================================= */
+
+const goal = {
+    x:7420,
+    y:350,
+    width:35,
+    height:190
+};
+
+/* =========================================================
+   COLLISION
+========================================================= */
+
+function intersects(a,b) {
+    return (
+        a.x < b.x + b.width &&
+        a.x + a.width > b.x &&
+        a.y < b.y + b.height &&
+        a.y + a.height > b.y
+    );
+}
+
+function playerRect() {
+    return {
+        x: player.x,
+        y: player.y,
+        width: player.width,
+        height: player.height
+    };
+}
+
+/* =========================================================
+   RESET
+========================================================= */
+
+function resetLevel() {
+
+    player.x = 100;
+    player.y = 400;
+    player.vx = 0;
+    player.vy = 0;
+
+    player.grounded = false;
+    player.invincible = 0;
+
+    player.attacking = false;
+    player.attackTimer = 0;
+    player.attackCooldown = 0;
+
+    player.fireShield = true;
+
+    cameraX = 0;
+
+    score = 0;
+    coins = 0;
+    lives = 3;
+
+    finished = false;
+    dead = false;
+
+    enemies.forEach((e, i) => {
+        e.alive = true;
+        e.vx = i % 2 === 0 ? 1.2 : -1.2;
+    });
+
+    coinList.forEach(c => c.taken = false);
+
+    fireballs.length = 0;
+
+    boss.x = 6250;
+    boss.y = 415;
+    boss.vx = 2;
+    boss.vy = 0;
+    boss.health = boss.maxHealth;
+    boss.alive = true;
+    boss.attackTimer = 90;
+    boss.jumpTimer = 180;
+    boss.hitFlash = 0;
+}
+
+/* =========================================================
+   DAMAGE
+========================================================= */
+
+function hurtPlayer() {
+
+    if (player.invincible > 0) return;
+
+    /*
+       FIRE SHIELD:
+       Fire hazards do not damage Game Maker.
+    */
+    player.invincible = 90;
+    player.shieldFlash = 25;
+
+    lives--;
+
+    if (lives <= 0) {
+        gameOver();
+        return;
+    }
+
+    player.x = Math.max(100, player.x - 180);
+    player.y = 350;
+    player.vx = 0;
+    player.vy = -5;
+}
+
+/* =========================================================
+   BATTLE ARM
+========================================================= */
+
+function battleArmAttack() {
+
+    if (!running || finished || dead) return;
+
+    if (player.attackCooldown > 0) return;
+
+    player.attacking = true;
+    player.attackTimer = 12;
+    player.attackCooldown = 18;
+
+    const attackBox = {
+        x:
+            player.facing === 1
+                ? player.x + player.width - 2
+                : player.x - 72,
+
+        y: player.y + 10,
+
+        width: 74,
+        height: 45
+    };
+
+    /* Normal enemies */
+    enemies.forEach(enemy => {
+
+        if (!enemy.alive) return;
+
+        if (intersects(attackBox, enemy)) {
+
+            enemy.alive = false;
+
+            score += 150;
+        }
+    });
+
+    /* Boss */
+    if (boss.alive && intersects(attackBox, boss)) {
+
+        boss.health--;
+        boss.hitFlash = 10;
+
+        score += 250;
+
+        if (boss.health <= 0) {
+            defeatBoss();
+        }
+    }
+}
+
+function defeatBoss() {
+
+    boss.alive = false;
+
+    score += 3000;
+
+    /*
+       Give the player a short moment to see
+       the defeated boss before the exit opens.
+    */
+}
+
+/* =========================================================
+   PLAYER UPDATE
+========================================================= */
+
+function updatePlayer() {
+
+    if (player.attackCooldown > 0) {
+        player.attackCooldown--;
+    }
+
+    if (player.attackTimer > 0) {
+        player.attackTimer--;
+    } else {
+        player.attacking = false;
+    }
+
+    if (player.invincible > 0) {
+        player.invincible--;
+    }
+
+    if (player.shieldFlash > 0) {
+        player.shieldFlash--;
+    }
+
+    /* Movement */
+
+    if (keys["arrowleft"] || keys["a"]) {
+
+        player.vx -= player.acceleration;
+        player.facing = -1;
+    }
+
+    if (keys["arrowright"] || keys["d"]) {
+
+        player.vx += player.acceleration;
+        player.facing = 1;
+    }
+
+    if (
+        !(keys["arrowleft"] || keys["a"] ||
+          keys["arrowright"] || keys["d"])
+    ) {
+        player.vx *= 0.82;
+    }
+
+    player.vx = Math.max(
+        -player.maxSpeed,
+        Math.min(player.maxSpeed, player.vx)
+    );
+
+    /* Jump */
+
+    if (
+        justPressed("arrowup", "w", " ") &&
+        player.grounded
+    ) {
+        player.vy = -player.jumpPower;
+        player.grounded = false;
+    }
+
+    /* Battle Arm */
+
+    if (justPressed("j", "x")) {
+        battleArmAttack();
+    }
+
+    /* Gravity */
+
+    player.vy += 0.65;
+
+    if (player.vy > 15) {
+        player.vy = 15;
+    }
+
+    /* Horizontal movement */
+
+    player.x += player.vx;
+
+    /* Vertical movement */
+
+    const oldBottom = player.y + player.height;
+
+    player.y += player.vy;
+
+    player.grounded = false;
+
+    /* Platform landing */
+
+    for (const p of platforms) {
+
+        if (
+            player.x + player.width > p.x &&
+            player.x < p.x + p.width &&
+            oldBottom <= p.y &&
+            player.y + player.height >= p.y &&
+            player.vy >= 0
+        ) {
+            player.y = p.y - player.height;
+            player.vy = 0;
+            player.grounded = true;
+        }
+    }
+
+    /* Keep inside left boundary */
+
+    if (player.x < 0) {
+        player.x = 0;
+        player.vx = 0;
+    }
+
+    /* Falling into lava */
+
+    for (const lava of lavaZones) {
+
+        if (
+            player.x + player.width > lava.x &&
+            player.x < lava.x + lava.width &&
+            player.y + player.height > lava.y
+        ) {
+
+            /*
+              Fire Shield protects from the fire/lava hazard.
+              Instead of losing a life, Game Maker gets pushed
+              safely back onto the nearby platform.
+            */
+
+            if (player.fireShield) {
+
+                player.shieldFlash = 20;
+                player.vy = -9;
+                player.y = lava.y - player.height - 5;
+                player.x -= player.facing * 15;
+
+            } else {
+                hurtPlayer();
+            }
+        }
+    }
+
+    /* Fire bars */
+
+    for (const bar of fireBars) {
+
+        const endX =
+            bar.x +
+            Math.cos(bar.angle) * bar.radius;
+
+        const endY =
+            bar.y +
+            Math.sin(bar.angle) * bar.radius;
+
+        const dx = player.x + player.width / 2 - endX;
+        const dy = player.y + player.height / 2 - endY;
+
+        const distance = Math.sqrt(dx * dx + dy * dy);
+
+        if (distance < 38) {
+
+            if (player.fireShield) {
+
+                player.shieldFlash = 12;
+
+            } else {
+
+                hurtPlayer();
+            }
+        }
+    }
+
+    /* Fireballs */
+
+    for (const fireball of fireballs) {
+
+        const fireRect = {
+            x: fireball.x - fireball.radius,
+            y: fireball.y - fireball.radius,
+            width: fireball.radius * 2,
+            height: fireball.radius * 2
+        };
+
+        if (intersects(playerRect(), fireRect)) {
+
+            if (player.fireShield) {
+
+                player.shieldFlash = 18;
+
+            } else {
+
+                hurtPlayer();
+            }
+
+            fireball.life = 0;
+        }
+    }
+
+    /* Enemies */
+
+    for (const enemy of enemies) {
+
+        if (!enemy.alive) continue;
+
+        if (intersects(playerRect(), enemy)) {
+
+            /*
+              Jumping on enemies is allowed.
+            */
+
+            if (
+                player.vy > 0 &&
+                player.y + player.height - enemy.y < 24
+            ) {
+
+                enemy.alive = false;
+
+                player.vy = -9;
+
+                score += 100;
+
+            } else {
+
+                hurtPlayer();
+            }
+        }
+    }
+
+    /* Coins */
+
+    for (const coin of coinList) {
+
+        if (coin.taken) continue;
+
+        const coinBox = {
+            x: coin.x - 12,
+            y: coin.y - 12,
+            width: 24,
+            height: 24
+        };
+
+        if (intersects(playerRect(), coinBox)) {
+
+            coin.taken = true;
+            coins++;
+            score += 50;
+        }
+    }
+
+    /* Boss collision */
+
+    if (boss.alive && intersects(playerRect(), boss)) {
+
+        if (player.attacking) {
+            /* Battle Arm handles the hit. */
+        } else {
+            hurtPlayer();
+        }
+    }
+
+    /* Goal */
+
+    if (
+        !boss.alive &&
+        player.x + player.width > goal.x
+    ) {
+        levelClear();
+    }
+
+    /* Camera */
+
+    cameraX = player.x - 330;
+
+    if (cameraX < 0) {
+        cameraX = 0;
+    }
+
+    const maxCamera = WORLD_WIDTH - W;
+
+    if (cameraX > maxCamera) {
+        cameraX = maxCamera;
+    }
+
+    /* Fall protection */
+
+    if (player.y > H + 150) {
+
+        /*
+          The castle route is designed so normal platforms
+          prevent accidental impossible falls.
+        */
+
+        hurtPlayer();
+    }
+}
+
+/* =========================================================
+   ENEMY UPDATE
+========================================================= */
+
+function updateEnemies() {
+
+    enemies.forEach(enemy => {
+
+        if (!enemy.alive) return;
+
+        enemy.x += enemy.vx;
+
+        /*
+          Find ground section underneath the enemy.
+        */
+
+        let platformUnder = null;
+
+        for (const p of platforms) {
+
+            if (
+                enemy.x + enemy.width > p.x &&
+                enemy.x < p.x + p.width &&
+                p.y >= enemy.y + enemy.height - 10
+            ) {
+                if (
+                    !platformUnder ||
+                    p.y < platformUnder.y
+                ) {
+                    platformUnder = p;
+                }
+            }
+        }
+
+        if (platformUnder) {
+
+            if (
+                enemy.x <= platformUnder.x + 5 ||
+                enemy.x + enemy.width >=
+                platformUnder.x + platformUnder.width - 5
+            ) {
+                enemy.vx *= -1;
+            }
+        }
+    });
+}
+
+/* =========================================================
+   BOSS UPDATE
+========================================================= */
+
+function updateBoss() {
+
+    if (!boss.alive) return;
+
+    if (boss.hitFlash > 0) {
+        boss.hitFlash--;
+    }
+
+    boss.x += boss.vx;
+
+    /*
+      Keep boss inside the boss chamber.
+    */
+
+    if (boss.x < 6100) {
+        boss.x = 6100;
+        boss.vx = Math.abs(boss.vx);
+    }
+
+    if (boss.x + boss.width > 7300) {
+        boss.x = 7300 - boss.width;
+        boss.vx = -Math.abs(boss.vx);
+    }
+
+    boss.attackTimer--;
+
+    if (boss.attackTimer <= 0) {
+
+        boss.attackTimer = 120;
+
+        /*
+          Fireball aimed generally toward Game Maker.
+        */
+
+        const dx =
+            player.x + player.width / 2 -
+            (boss.x + boss.width / 2);
+
+        const direction =
+            dx >= 0 ? 1 : -1;
+
+        createFireball(
+            boss.x + boss.width / 2,
+            boss.y + 45,
+            direction * 4,
+            -1.5
+        );
+    }
+
+    boss.jumpTimer--;
+
+    if (boss.jumpTimer <= 0) {
+
+        boss.jumpTimer = 210;
+
+        boss.vy = -11;
+    }
+
+    boss.vy += 0.55;
+
+    if (boss.vy > 12) {
+        boss.vy = 12;
+    }
+
+    boss.y += boss.vy;
+
+    const floorY = 540 - boss.height;
+
+    if (boss.y > floorY) {
+        boss.y = floorY;
+        boss.vy = 0;
+    }
+}
+
+/* =========================================================
+   FIREBALL UPDATE
+========================================================= */
+
+function updateFireballs() {
+
+    for (let i = fireballs.length - 1; i >= 0; i--) {
+
+        const f = fireballs[i];
+
+        f.x += f.vx;
+        f.y += f.vy;
+
+        f.vy += 0.025;
+
+        f.life--;
+
+        if (
+            f.life <= 0 ||
+            f.x < cameraX - 200 ||
+            f.x > cameraX + W + 200
+        ) {
+            fireballs.splice(i, 1);
+        }
+    }
+}
+
+/* =========================================================
+   LEVEL CONTROL
+========================================================= */
+
+function levelClear() {
+
+    if (finished) return;
+
+    finished = true;
+    running = false;
+
+    title.textContent = "WORLD 1-4 CLEAR!";
+    message.innerHTML =
+        "Game Maker defeated the castle boss!<br><br>" +
+        "Score: " + score +
+        "<br>Coins: " + coins +
+        "<br>Lives: " + lives;
+
+    startBtn.textContent = "PLAY AGAIN";
+
+    overlay.classList.remove("hidden");
+}
+
+function gameOver() {
+
+    dead = true;
+    running = false;
+
+    title.textContent = "GAME OVER";
+
+    message.innerHTML =
+        "The castle run is over.<br><br>" +
+        "Final Score: " + score +
+        "<br>Coins: " + coins;
+
+    startBtn.textContent = "TRY AGAIN";
+
+    overlay.classList.remove("hidden");
+}
+
+/* =========================================================
+   START
+========================================================= */
+
+startBtn.addEventListener("click", () => {
+
+    resetLevel();
+
+    running = true;
+    finished = false;
+    dead = false;
+
+    overlay.classList.add("hidden");
+});
+
+/* =========================================================
+   DRAW BACKGROUND
+========================================================= */
+
+function drawBackground() {
+
+    ctx.fillStyle = "#191919";
+    ctx.fillRect(0, 0, W, H);
+
+    /* Castle bricks */
+
+    ctx.fillStyle = "#262626";
+
+    for (let y = 0; y < H; y += 50) {
+
+        for (let x = 0; x < W + 50; x += 100) {
+
+            const offset =
+                (Math.floor(y / 50) % 2) * 50;
+
+            ctx.fillRect(
+                x - offset,
+                y,
+                96,
+                46
+            );
+        }
+    }
+
+    /* Torch glow */
+
+    const torchPositions = [
+        250,
+        850,
+        1450,
+        2250,
+        3150,
+        4050,
+        4900,
+        5600,
+        6900
+    ];
+
+    for (const worldX of torchPositions) {
+
+        const x = worldX - cameraX;
+
+        if (x < -100 || x > W + 100) continue;
+
+        const gradient = ctx.createRadialGradient(
+            x,
+            170,
+            5,
+            x,
+            170,
+            100
+        );
+
+        gradient.addColorStop(0, "rgba(255,220,100,.35)");
+        gradient.addColorStop(1, "rgba(255,100,0,0)");
+
+        ctx.fillStyle = gradient;
+
+        ctx.beginPath();
+        ctx.arc(x, 170, 100, 0, Math.PI * 2);
+        ctx.fill();
+
+        ctx.fillStyle = "#ffcc55";
+        ctx.fillRect(x - 8, 150, 16, 25);
+
+        ctx.fillStyle = "#ff7b22";
+        ctx.fillRect(x - 5, 140, 10, 18);
+    }
+}
+
+/* =========================================================
+   DRAW PLATFORMS
+========================================================= */
+
+function drawPlatforms() {
+
+    for (const p of platforms) {
+
+        const x = p.x - cameraX;
+
+        if (x + p.width < 0 || x > W) continue;
+
+        ctx.fillStyle = "#3b3b3b";
+        ctx.fillRect(
+            x,
+            p.y,
+            p.width,
+            p.height
+        );
+
+        ctx.fillStyle = "#777";
+
+        ctx.fillRect(
+            x,
+            p.y,
+            p.width,
+            7
+        );
+
+        ctx.fillStyle = "#222";
+
+        for (
+            let bx = x + 8;
+            bx < x + p.width;
+            bx += 42
+        ) {
+            ctx.fillRect(
+                bx,
+                p.y + 25,
+                30,
+                5
+            );
+        }
+    }
+}
+
+/* =========================================================
+   DRAW LAVA
+========================================================= */
+
+function drawLava() {
+
+    for (const lava of lavaZones) {
+
+        const x = lava.x - cameraX;
+
+        if (x + lava.width < 0 || x > W) continue;
+
+        ctx.fillStyle = "#e85b20";
+
+        ctx.fillRect(
+            x,
+            lava.y,
+            lava.width,
+            lava.height
+        );
+
+        ctx.fillStyle = "#ffb52e";
+
+        for (
+            let bx = x - 10;
+            bx < x + lava.width + 10;
+            bx += 28
+        ) {
+
+            const wave =
+                Math.sin(
+                    performance.now() / 160 +
+                    bx
+                ) * 4;
+
+            ctx.beginPath();
+
+            ctx.arc(
+                bx,
+                lava.y + 7 + wave,
+                8,
+                0,
+                Math.PI * 2
+            );
+
+            ctx.fill();
+        }
+    }
+}
+
+/* =========================================================
+   DRAW FIRE BARS
+========================================================= */
+
+function drawFireBars() {
+
+    for (const bar of fireBars) {
+
+        bar.angle += bar.speed;
+
+        const x = bar.x - cameraX;
+
+        if (x < -200 || x > W + 200) continue;
+
+        ctx.save();
+
+        ctx.translate(x, bar.y);
+
+        ctx.rotate(bar.angle);
+
+        ctx.strokeStyle = "#777";
+        ctx.lineWidth = 7;
+
+        ctx.beginPath();
+        ctx.moveTo(0, 0);
+        ctx.lineTo(bar.radius, 0);
+        ctx.stroke();
+
+        for (let i = 0; i < 4; i++) {
+
+            const bx =
+                18 + i * (bar.radius - 20) / 3;
+
+            ctx.fillStyle =
+                i % 2 === 0
+                    ? "#ffcc33"
+                    : "#ff6422";
+
+            ctx.beginPath();
+
+            ctx.arc(
+                bx,
+                0,
+                13,
+                0,
+                Math.PI * 2
+            );
+
+            ctx.fill();
+        }
+
+        ctx.restore();
+    }
+}
+
+/* =========================================================
+   DRAW COINS
+========================================================= */
+
+function drawCoins() {
+
+    for (const coin of coinList) {
+
+        if (coin.taken) continue;
+
+        const x = coin.x - cameraX;
+
+        if (x < -30 || x > W + 30) continue;
+
+        ctx.fillStyle = "#ffd43b";
+
+        ctx.beginPath();
+
+        ctx.arc(
+            x,
+            coin.y,
+            11,
+            0,
+            Math.PI * 2
+        );
+
+        ctx.fill();
+
+        ctx.strokeStyle = "#fff1a1";
+        ctx.lineWidth = 2;
+        ctx.stroke();
+    }
+}
+
+/* =========================================================
+   DRAW ENEMIES
+========================================================= */
+
+function drawEnemies() {
+
+    enemies.forEach(enemy => {
+
+        if (!enemy.alive) return;
+
+        const x = enemy.x - cameraX;
+
+        if (x < -80 || x > W + 80) return;
+
+        /* Body */
+
+        ctx.fillStyle = "#8b4b2f";
+
+        ctx.fillRect(
+            x,
+            enemy.y,
+            enemy.width,
+            enemy.height
+        );
+
+        /* Head */
+
+        ctx.fillStyle = "#c7784b";
+
+        ctx.fillRect(
+            x + 5,
+            enemy.y - 8,
+            enemy.width - 10,
+            20
+        );
+
+        /* Eyes */
+
+        ctx.fillStyle = "white";
+
+        ctx.fillRect(
+            x + 9,
+            enemy.y - 3,
+            7,
+            7
+        );
+
+        ctx.fillRect(
+            x + 28,
+            enemy.y - 3,
+            7,
+            7
+        );
+
+        ctx.fillStyle = "#111";
+
+        ctx.fillRect(
+            x + 12,
+            enemy.y,
+            3,
+            4
+        );
+
+        ctx.fillRect(
+            x + 31,
+            enemy.y,
+            3,
+            4
+        );
+    });
+}
+
+/* =========================================================
+   DRAW FIREBALLS
+========================================================= */
+
+function drawFireballs() {
+
+    fireballs.forEach(f => {
+
+        const x = f.x - cameraX;
+
+        ctx.fillStyle = "#ffb52e";
+
+        ctx.beginPath();
+
+        ctx.arc(
+            x,
+            f.y,
+            f.radius,
+            0,
+            Math.PI * 2
+        );
+
+        ctx.fill();
+
+        ctx.fillStyle = "#ff5522";
+
+        ctx.beginPath();
+
+        ctx.arc(
+            x - 3,
+            f.y - 2,
+            f.radius * .55,
+            0,
+            Math.PI * 2
+        );
+
+        ctx.fill();
+    });
+}
+
+/* =========================================================
+   DRAW BOSS
+========================================================= */
+
+function drawBoss() {
+
+    if (!boss.alive) return;
+
+    const x = boss.x - cameraX;
+
+    ctx.save();
+
+    if (boss.hitFlash > 0) {
+        ctx.globalAlpha = 0.55;
+    }
+
+    /* Body */
+
+    ctx.fillStyle = "#6c3f91";
+
+    ctx.fillRect(
+        x,
+        boss.y,
+        boss.width,
+        boss.height
+    );
+
+    /* Armor */
+
+    ctx.fillStyle = "#999";
+
+    ctx.fillRect(
+        x + 15,
+        boss.y + 15,
+        boss.width - 30,
+        35
+    );
+
+    /* Head */
+
+    ctx.fillStyle = "#555";
+
+    ctx.fillRect(
+        x + 15,
+        boss.y - 25,
+        boss.width - 30,
+        45
+    );
+
+    /* Eyes */
+
+    ctx.fillStyle = "#ffcc33";
+
+    ctx.fillRect(
+        x + 30,
+        boss.y - 10,
+        10,
+        10
+    );
+
+    ctx.fillRect(
+        x + 60,
+        boss.y - 10,
+        10,
+        10
+    );
+
+    /* Horns */
+
+    ctx.fillStyle = "#aaa";
+
+    ctx.beginPath();
+
+    ctx.moveTo(x + 20, boss.y - 22);
+    ctx.lineTo(x + 5, boss.y - 45);
+    ctx.lineTo(x + 35, boss.y - 25);
+
+    ctx.fill();
+
+    ctx.beginPath();
+
+    ctx.moveTo(x + 80, boss.y - 22);
+    ctx.lineTo(x + 95, boss.y - 45);
+    ctx.lineTo(x + 65, boss.y - 25);
+
+    ctx.fill();
+
+    ctx.restore();
+
+    /* Health bar */
+
+    const barWidth = 260;
+    const healthWidth =
+        barWidth * (boss.health / boss.maxHealth);
+
+    ctx.fillStyle = "#111";
+
+    ctx.fillRect(
+        W / 2 - barWidth / 2,
+        25,
+        barWidth,
+        18
+    );
+
+    ctx.fillStyle = "#d33";
+
+    ctx.fillRect(
+        W / 2 - barWidth / 2,
+        25,
+        healthWidth,
+        18
+    );
+
+    ctx.strokeStyle = "white";
+    ctx.strokeRect(
+        W / 2 - barWidth / 2,
+        25,
+        barWidth,
+        18
+    );
+
+    ctx.fillStyle = "white";
+    ctx.font = "bold 15px Arial";
+    ctx.textAlign = "center";
+    ctx.fillText(
+        "CASTLE BOSS",
+        W / 2,
+        18
+    );
+}
+
+/* =========================================================
+   DRAW GOAL
+========================================================= */
+
+function drawGoal() {
+
+    if (boss.alive) return;
+
+    const x = goal.x - cameraX;
+
+    ctx.fillStyle = "#ddd";
+
+    ctx.fillRect(
+        x,
+        goal.y,
+        8,
+        goal.height
+    );
+
+    ctx.fillStyle = "#e33";
+
+    ctx.beginPath();
+
+    ctx.moveTo(x + 8, goal.y + 5);
+    ctx.lineTo(x + 75, goal.y + 28);
+    ctx.lineTo(x + 8, goal.y + 55);
+
+    ctx.closePath();
+
+    ctx.fill();
+
+    ctx.fillStyle = "white";
+    ctx.font = "bold 14px Arial";
+    ctx.fillText(
+        "EXIT",
+        x - 5,
+        goal.y - 15
+    );
+}
+
+/* =========================================================
+   DRAW GAME MAKER
+========================================================= */
+
+function drawPlayer() {
+
+    const x = player.x - cameraX;
+    const y = player.y;
+
+    /*
+      Flash while protected by Fire Shield.
+    */
+
+    if (
+        player.shieldFlash > 0 &&
+        player.shieldFlash % 4 < 2
+    ) {
+
+        ctx.strokeStyle = "#ffdc45";
+        ctx.lineWidth = 6;
+
+        ctx.beginPath();
+
+        ctx.arc(
+            x + player.width / 2,
+            y + player.height / 2,
+            46,
+            0,
+            Math.PI * 2
+        );
+
+        ctx.stroke();
+    }
+
+    /* Head */
+
+    ctx.fillStyle = "#d7a47b";
+
+    ctx.fillRect(
+        x + 9,
+        y,
+        25,
+        25
+    );
+
+    /* Hair */
+
+    ctx.fillStyle = "#171717";
+
+    ctx.fillRect(
+        x + 7,
+        y - 4,
+        29,
+        9
+    );
+
+    /* Shirt */
+
+    ctx.fillStyle = "#1976d2";
+
+    ctx.fillRect(
+        x + 4,
+        y + 23,
+        34,
+        24
+    );
+
+    /* GM logo */
+
+    ctx.fillStyle = "white";
+    ctx.font = "bold 12px Arial";
+    ctx.textAlign = "center";
+
+    ctx.fillText(
+        "GM",
+        x + 21,
+        y + 40
+    );
+
+    /* Legs */
+
+    ctx.fillStyle = "#c6a36a";
+
+    ctx.fillRect(
+        x + 8,
+        y + 47,
+        11,
+        13
+    );
+
+    ctx.fillRect(
+        x + 23,
+        y + 47,
+        11,
+        13
+    );
+
+    /* White socks */
+
+    ctx.fillStyle = "white";
+
+    ctx.fillRect(
+        x + 7,
+        y + 58,
+        12,
+        6
+    );
+
+    ctx.fillRect(
+        x + 23,
+        y + 58,
+        12,
+        6
+    );
+
+    /* Battle Arm */
+
+    const armX =
+        player.facing === 1
+            ? x + 32
+            : x - 2;
+
+    ctx.fillStyle = "#eee";
+
+    ctx.fillRect(
+        armX,
+        y + 25,
+        17,
+        22
+    );
+
+    ctx.fillStyle = "#c93434";
+
+    ctx.fillRect(
+        armX + 3,
+        y + 29,
+        11,
+        13
+    );
+
+    /* Attack effect */
+
+    if (player.attacking) {
+
+        const attackX =
+            player.facing === 1
+                ? x + 70
+                : x - 30;
+
+        ctx.strokeStyle = "#fff";
+        ctx.lineWidth = 6;
+
+        ctx.beginPath();
+
+        if (player.facing === 1) {
+
+            ctx.arc(
+                attackX - 25,
+                y + 30,
+                32,
+                -0.9,
+                0.9
+            );
+
+        } else {
+
+            ctx.arc(
+                attackX + 25,
+                y + 30,
+                32,
+                Math.PI - 0.9,
+                Math.PI + 0.9
+            );
+        }
+
+        ctx.stroke();
+
+        ctx.strokeStyle = "#ff4545";
+        ctx.lineWidth = 3;
+
+        ctx.beginPath();
+
+        if (player.facing === 1) {
+
+            ctx.arc(
+                attackX - 25,
+                y + 30,
+                25,
+                -0.9,
+                0.9
+            );
+
+        } else {
+
+            ctx.arc(
+                attackX + 25,
+                y + 30,
+                25,
+                Math.PI - 0.9,
+                Math.PI + 0.9
+            );
+        }
+
+        ctx.stroke();
+    }
+
+    /* Fire Shield */
+
+    if (player.fireShield) {
+
+        ctx.strokeStyle = "rgba(255,220,70,.55)";
+        ctx.lineWidth = 2;
+
+        ctx.beginPath();
+
+        ctx.arc(
+            x + player.width / 2,
+            y + player.height / 2,
+            39,
+            0,
+            Math.PI * 2
+        );
+
+        ctx.stroke();
+    }
+}
+
+/* =========================================================
+   HUD
+========================================================= */
+
+function drawHUD() {
+
+    ctx.textAlign = "left";
+
+    ctx.fillStyle = "rgba(0,0,0,.65)";
+    ctx.fillRect(15, 12, 360, 78);
+
+    ctx.fillStyle = "white";
+    ctx.font = "bold 17px Arial";
+
+    ctx.fillText(
+        "WORLD 1-4  •  CASTLE",
+        28,
+        35
+    );
+
+    ctx.font = "15px Arial";
+
+    ctx.fillText(
+        "SCORE: " + score,
+        28,
+        58
+    );
+
+    ctx.fillText(
+        "COINS: " + coins,
+        145,
+        58
+    );
+
+    ctx.fillText(
+        "LIVES: " + lives,
+        250,
+        58
+    );
+
+    /* Shield status */
+
+    ctx.fillStyle = "#ffdb4d";
+
+    ctx.fillText(
+        "🔥 FIRE SHIELD: ACTIVE",
+        28,
+        81
+    );
+
+    /* Battle Arm cooldown */
+
+    if (player.attackCooldown <= 0) {
+
+        ctx.fillStyle = "#72ff72";
+
+        ctx.fillText(
+            "⚔ BATTLE ARM READY",
+            410,
+            35
+        );
+
+    } else {
+
+        ctx.fillStyle = "#aaa";
+
+        ctx.fillText(
+            "⚔ BATTLE ARM RECHARGING",
+            410,
+            35
+        );
+    }
+}
+
+/* =========================================================
+   DRAW
+========================================================= */
+
+function draw() {
+
+    drawBackground();
+
+    drawLava();
+    drawPlatforms();
+    drawFireBars();
+    drawCoins();
+    drawEnemies();
+    drawFireballs();
+    drawBoss();
+    drawGoal();
+    drawPlayer();
+    drawHUD();
+}
+
+/* =========================================================
+   MAIN LOOP
+========================================================= */
+
+function update() {
+
+    if (running) {
+
+        updatePlayer();
+        updateEnemies();
+        updateBoss();
+        updateFireballs();
+    }
+}
+
+function loop() {
+
+    update();
+    draw();
+
+    for (const key in keys) {
+        previousKeys[key] = keys[key];
+    }
+
+    requestAnimationFrame(loop);
+}
+
+resetLevel();
+loop();
+
+</script>
+
+</body>
+</html>

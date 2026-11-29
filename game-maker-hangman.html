@@ -1,0 +1,852 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Game Maker Hangman</title>
+
+<style>
+* {
+    box-sizing: border-box;
+}
+
+body {
+    margin: 0;
+    background: #101820;
+    color: white;
+    font-family: Arial, sans-serif;
+    text-align: center;
+}
+
+header {
+    padding: 20px;
+    background: #172b3a;
+    border-bottom: 3px solid #4aa3ff;
+}
+
+h1 {
+    margin: 0;
+    font-size: 36px;
+}
+
+.subtitle {
+    margin-top: 8px;
+    color: #b9dfff;
+}
+
+#game {
+    width: min(900px, 95%);
+    margin: 25px auto;
+    padding: 25px;
+    background: #1c2833;
+    border: 3px solid #4aa3ff;
+    border-radius: 15px;
+    box-shadow: 0 0 25px rgba(0,0,0,.5);
+}
+
+#character {
+    font-size: 80px;
+    margin: 10px;
+}
+
+#category {
+    color: #79c4ff;
+    font-size: 18px;
+}
+
+#word {
+    margin: 30px 0;
+    font-size: 38px;
+    letter-spacing: 12px;
+    font-weight: bold;
+}
+
+#hint {
+    min-height: 25px;
+    color: #ffd85c;
+    margin: 10px;
+}
+
+#status {
+    font-size: 22px;
+    margin: 15px;
+    font-weight: bold;
+}
+
+#energyContainer {
+    width: 80%;
+    max-width: 500px;
+    height: 25px;
+    background: #333;
+    margin: 15px auto;
+    border: 2px solid white;
+    border-radius: 15px;
+    overflow: hidden;
+}
+
+#energy {
+    height: 100%;
+    width: 100%;
+    background: #42d96b;
+    transition: width .3s;
+}
+
+#letters {
+    display: grid;
+    grid-template-columns: repeat(13, 1fr);
+    gap: 7px;
+    max-width: 750px;
+    margin: 25px auto;
+}
+
+.letter {
+    padding: 10px 5px;
+    font-size: 18px;
+    font-weight: bold;
+    border: 2px solid #aaa;
+    background: #273746;
+    color: white;
+    border-radius: 6px;
+    cursor: pointer;
+}
+
+.letter:hover:not(:disabled) {
+    background: #3d566b;
+}
+
+.letter:disabled {
+    opacity: .35;
+    cursor: not-allowed;
+}
+
+.correct {
+    background: #207a3c !important;
+}
+
+.wrong {
+    background: #7a2929 !important;
+}
+
+button.action {
+    padding: 12px 25px;
+    margin: 8px;
+    border: 2px solid white;
+    border-radius: 7px;
+    background: #315a80;
+    color: white;
+    font-size: 18px;
+    cursor: pointer;
+}
+
+button.action:hover {
+    background: #477da9;
+}
+
+#messageBox {
+    display: none;
+    margin: 20px auto;
+    padding: 20px;
+    max-width: 600px;
+    background: #16222d;
+    border: 2px solid #ffd85c;
+    border-radius: 10px;
+}
+
+#scoreBoard {
+    display: flex;
+    justify-content: center;
+    gap: 35px;
+    flex-wrap: wrap;
+    margin: 15px;
+    font-size: 18px;
+}
+
+@media (max-width: 650px) {
+
+    #letters {
+        grid-template-columns: repeat(7, 1fr);
+    }
+
+    #word {
+        font-size: 26px;
+        letter-spacing: 7px;
+    }
+
+    h1 {
+        font-size: 28px;
+    }
+}
+</style>
+</head>
+
+<body>
+
+<header>
+    <h1>⚡ Game Maker Hangman ⚡</h1>
+    <div class="subtitle">
+        Guess the hidden Game Maker word!
+    </div>
+</header>
+
+<div id="game">
+
+    <div id="character">🦾</div>
+
+    <div id="category">
+        Category: <span id="categoryName"></span>
+    </div>
+
+    <div id="word"></div>
+
+    <div id="hint"></div>
+
+    <div id="status">
+        Choose a letter!
+    </div>
+
+    <div id="energyContainer">
+        <div id="energy"></div>
+    </div>
+
+    <div id="scoreBoard">
+        <span>⭐ Score: <b id="score">0</b></span>
+        <span>🏆 Wins: <b id="wins">0</b></span>
+        <span>❌ Misses: <b id="misses">0</b></span>
+    </div>
+
+    <div>
+        Wrong letters:
+        <b id="wrongLetters">None</b>
+    </div>
+
+    <div id="letters"></div>
+
+    <div id="messageBox">
+        <h2 id="resultTitle"></h2>
+        <p id="resultText"></p>
+        <button class="action" onclick="newWord()">
+            New Word
+        </button>
+    </div>
+
+    <button class="action" onclick="showHint()">
+        💡 Hint
+    </button>
+
+    <button class="action" onclick="newWord()">
+        🔄 New Word
+    </button>
+
+</div>
+
+<script>
+
+/* =========================================================
+   GAME MAKER HANGMAN WORD LIST
+========================================================= */
+
+const wordList = [
+
+    {
+        word: "BATTLE ARM",
+        category: "Game Maker Equipment",
+        hint: "Game Maker's powerful mechanical arm."
+    },
+
+    {
+        word: "GREEN HILL",
+        category: "Game Maker's World",
+        hint: "A famous green zone where Game Maker can begin an adventure."
+    },
+
+    {
+        word: "MILLENNIUM CHIP",
+        category: "Game Maker Power",
+        hint: "A special chip connected to Game Maker's adventures."
+    },
+
+    {
+        word: "CRIMSON DRAGON",
+        category: "Game Maker Power",
+        hint: "A powerful dragon-related symbol."
+    },
+
+    {
+        word: "BEAM SWORD",
+        category: "Game Maker Equipment",
+        hint: "A powerful energy sword."
+    },
+
+    {
+        word: "POKEMON",
+        category: "Game Maker Crossover",
+        hint: "Game Maker can travel through this world."
+    },
+
+    {
+        word: "YUSEI",
+        category: "Game Maker Friends",
+        hint: "A Turbo Duelist and one of Game Maker's friends."
+    },
+
+    {
+        word: "SONIC",
+        category: "Game Maker Crossover",
+        hint: "A speedy blue video game hero."
+    },
+
+    {
+        word: "ALOUETTE",
+        category: "Game Maker Friends",
+        hint: "A young friend who is connected with Mega Man Zero."
+    },
+
+    {
+        word: "ERI",
+        category: "Game Maker Friends",
+        hint: "One of Game Maker's young friends."
+    },
+
+    {
+        word: "HIMAWARI",
+        category: "Game Maker Friends",
+        hint: "A young ninja from the Uzumaki family."
+    },
+
+    {
+        word: "BATTLE REVOLUTION",
+        category: "Pokemon",
+        hint: "A Pokemon battle game featuring custom battle passes."
+    },
+
+    {
+        word: "SUPER",
+        category: "Game Maker Form",
+        hint: "A powered-up Game Maker form."
+    },
+
+    {
+        word: "FIRE",
+        category: "Game Maker Form",
+        hint: "A Game Maker form associated with flames."
+    },
+
+    {
+        word: "AQUA",
+        category: "Game Maker Form",
+        hint: "A Game Maker form associated with water."
+    },
+
+    {
+        word: "SOLAR",
+        category: "Game Maker Form",
+        hint: "A form connected to solar energy."
+    },
+
+    {
+        word: "SPARK",
+        category: "Game Maker Form",
+        hint: "A form connected to electricity."
+    },
+
+    {
+        word: "METAL",
+        category: "Game Maker Form",
+        hint: "A heavily armored Game Maker form."
+    },
+
+    {
+        word: "DOCTOR AAKOM",
+        category: "Game Maker Villains",
+        hint: "A recurring inventor and villain in Game Maker's adventures."
+    },
+
+    {
+        word: "GAME PREDICTOR",
+        category: "Game Maker Villains",
+        hint: "A villain who tries to predict Game Maker's actions."
+    },
+
+    {
+        word: "GAME OVERLOAD",
+        category: "Game Maker Villains",
+        hint: "A powerful ruler connected to the multiverse."
+    },
+
+    {
+        word: "GAME VIRUS",
+        category: "Game Maker Villains",
+        hint: "A dangerous digital enemy."
+    },
+
+    {
+        word: "GAME ERROR",
+        category: "Game Maker Villains",
+        hint: "An enemy connected to corrupted game data."
+    },
+
+    {
+        word: "GAME CREATOR",
+        category: "Game Maker Characters",
+        hint: "A character connected to creating games."
+    },
+
+    {
+        word: "GAME CHAOS",
+        category: "Game Maker Villains",
+        hint: "A chaotic enemy from the Game Maker universe."
+    }
+
+];
+
+/* =========================================================
+   VARIABLES
+========================================================= */
+
+let currentWord;
+let guessedLetters = [];
+let wrongLetters = [];
+
+let maxMisses = 8;
+let gameFinished = false;
+
+let score = 0;
+let wins = 0;
+let misses = 0;
+
+let hintUsed = false;
+
+/* =========================================================
+   DOM
+========================================================= */
+
+const wordDisplay =
+    document.getElementById("word");
+
+const categoryDisplay =
+    document.getElementById("categoryName");
+
+const hintDisplay =
+    document.getElementById("hint");
+
+const statusDisplay =
+    document.getElementById("status");
+
+const wrongDisplay =
+    document.getElementById("wrongLetters");
+
+const lettersDisplay =
+    document.getElementById("letters");
+
+const energyDisplay =
+    document.getElementById("energy");
+
+const scoreDisplay =
+    document.getElementById("score");
+
+const winsDisplay =
+    document.getElementById("wins");
+
+const missesDisplay =
+    document.getElementById("misses");
+
+const messageBox =
+    document.getElementById("messageBox");
+
+const resultTitle =
+    document.getElementById("resultTitle");
+
+const resultText =
+    document.getElementById("resultText");
+
+const character =
+    document.getElementById("character");
+
+/* =========================================================
+   NEW WORD
+========================================================= */
+
+function newWord() {
+
+    const randomIndex =
+        Math.floor(
+            Math.random() * wordList.length
+        );
+
+    currentWord =
+        wordList[randomIndex];
+
+    guessedLetters = [];
+    wrongLetters = [];
+
+    gameFinished = false;
+    hintUsed = false;
+
+    messageBox.style.display = "none";
+
+    categoryDisplay.textContent =
+        currentWord.category;
+
+    hintDisplay.textContent =
+        "";
+
+    statusDisplay.textContent =
+        "Choose a letter!";
+
+    character.textContent = "🦾";
+
+    createLetters();
+    updateDisplay();
+}
+
+/* =========================================================
+   CREATE KEYBOARD
+========================================================= */
+
+function createLetters() {
+
+    lettersDisplay.innerHTML = "";
+
+    const alphabet =
+        "ABCDEFGHIJKLMNOPQRSTUVWXYZ";
+
+    for (const letter of alphabet) {
+
+        const button =
+            document.createElement("button");
+
+        button.className = "letter";
+
+        button.textContent = letter;
+
+        button.onclick = () =>
+            guessLetter(letter);
+
+        lettersDisplay.appendChild(button);
+    }
+}
+
+/* =========================================================
+   GUESS LETTER
+========================================================= */
+
+function guessLetter(letter) {
+
+    if (gameFinished) return;
+
+    if (
+        guessedLetters.includes(letter) ||
+        wrongLetters.includes(letter)
+    ) {
+        return;
+    }
+
+    /*
+      Check whether the word contains
+      the selected letter.
+    */
+
+    if (
+        currentWord.word
+            .replace(/ /g, "")
+            .includes(letter)
+    ) {
+
+        guessedLetters.push(letter);
+
+        score += 50;
+
+        statusDisplay.textContent =
+            "Correct! ⚡";
+
+        markButton(letter, true);
+
+    } else {
+
+        wrongLetters.push(letter);
+
+        misses++;
+
+        score = Math.max(
+            0,
+            score - 10
+        );
+
+        statusDisplay.textContent =
+            "That letter is not in the word.";
+
+        markButton(letter, false);
+    }
+
+    updateDisplay();
+    checkGame();
+}
+
+/* =========================================================
+   MARK BUTTON
+========================================================= */
+
+function markButton(letter, correct) {
+
+    const buttons =
+        document.querySelectorAll(".letter");
+
+    buttons.forEach(button => {
+
+        if (
+            button.textContent === letter
+        ) {
+
+            button.disabled = true;
+
+            button.classList.add(
+                correct ? "correct" : "wrong"
+            );
+        }
+    });
+}
+
+/* =========================================================
+   DISPLAY WORD
+========================================================= */
+
+function updateDisplay() {
+
+    let display = "";
+
+    for (const character of currentWord.word) {
+
+        if (character === " ") {
+
+            display += "&nbsp;&nbsp;";
+
+        } else if (
+            guessedLetters.includes(character)
+        ) {
+
+            display += character + " ";
+
+        } else {
+
+            display += "_ ";
+        }
+    }
+
+    wordDisplay.innerHTML = display.trim();
+
+    wrongDisplay.textContent =
+        wrongLetters.length
+            ? wrongLetters.join(", ")
+            : "None";
+
+    const remaining =
+        maxMisses - wrongLetters.length;
+
+    const percent =
+        (remaining / maxMisses) * 100;
+
+    energyDisplay.style.width =
+        percent + "%";
+
+    if (remaining <= 2) {
+
+        energyDisplay.style.background =
+            "#e84a4a";
+
+    } else if (remaining <= 4) {
+
+        energyDisplay.style.background =
+            "#f0b52f";
+
+    } else {
+
+        energyDisplay.style.background =
+            "#42d96b";
+    }
+
+    scoreDisplay.textContent = score;
+    winsDisplay.textContent = wins;
+    missesDisplay.textContent = misses;
+}
+
+/* =========================================================
+   CHECK GAME
+========================================================= */
+
+function checkGame() {
+
+    const lettersNeeded =
+        currentWord.word
+            .replace(/ /g, "")
+            .split("");
+
+    const solved =
+        lettersNeeded.every(
+            letter =>
+                guessedLetters.includes(letter)
+        );
+
+    if (solved) {
+
+        winGame();
+        return;
+    }
+
+    if (
+        wrongLetters.length >= maxMisses
+    ) {
+
+        loseGame();
+    }
+}
+
+/* =========================================================
+   WIN
+========================================================= */
+
+function winGame() {
+
+    gameFinished = true;
+
+    wins++;
+
+    score += 500;
+
+    statusDisplay.textContent =
+        "WORD COMPLETE! 🎉";
+
+    character.textContent = "😎🦾";
+
+    resultTitle.textContent =
+        "YOU WIN!";
+
+    resultText.innerHTML =
+        "You discovered:<br><br>" +
+        "<strong>" +
+        currentWord.word +
+        "</strong><br><br>" +
+        "You earned 500 bonus points!";
+
+    messageBox.style.display =
+        "block";
+
+    disableKeyboard();
+
+    updateDisplay();
+}
+
+/* =========================================================
+   LOSE
+========================================================= */
+
+function loseGame() {
+
+    gameFinished = true;
+
+    statusDisplay.textContent =
+        "Energy depleted!";
+
+    character.textContent = "😵🦾";
+
+    resultTitle.textContent =
+        "TRY AGAIN!";
+
+    resultText.innerHTML =
+        "The hidden word was:<br><br>" +
+        "<strong>" +
+        currentWord.word +
+        "</strong>";
+
+    messageBox.style.display =
+        "block";
+
+    disableKeyboard();
+
+    /*
+      Reveal the answer.
+    */
+
+    guessedLetters =
+        currentWord.word
+            .replace(/ /g, "")
+            .split("");
+
+    updateDisplay();
+}
+
+/* =========================================================
+   DISABLE KEYBOARD
+========================================================= */
+
+function disableKeyboard() {
+
+    const buttons =
+        document.querySelectorAll(".letter");
+
+    buttons.forEach(button => {
+        button.disabled = true;
+    });
+}
+
+/* =========================================================
+   HINT
+========================================================= */
+
+function showHint() {
+
+    if (gameFinished) return;
+
+    if (hintUsed) {
+
+        hintDisplay.textContent =
+            "Hint already used for this word.";
+
+        return;
+    }
+
+    hintUsed = true;
+
+    score = Math.max(
+        0,
+        score - 25
+    );
+
+    hintDisplay.textContent =
+        "💡 Hint: " +
+        currentWord.hint;
+
+    updateDisplay();
+}
+
+/* =========================================================
+   KEYBOARD SUPPORT
+========================================================= */
+
+document.addEventListener(
+    "keydown",
+    event => {
+
+        if (gameFinished) return;
+
+        const letter =
+            event.key.toUpperCase();
+
+        if (
+            /^[A-Z]$/.test(letter)
+        ) {
+
+            guessLetter(letter);
+        }
+    }
+);
+
+/* =========================================================
+   START
+========================================================= */
+
+newWord();
+
+</script>
+
+</body>
+</html>

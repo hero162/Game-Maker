@@ -1,0 +1,1873 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+
+<title>Game Maker 3D Raceway</title>
+
+<style>
+* {
+    box-sizing: border-box;
+}
+
+html,
+body {
+    margin: 0;
+    padding: 0;
+    width: 100%;
+    height: 100%;
+    overflow: hidden;
+    background: #07101d;
+    font-family: Arial, Helvetica, sans-serif;
+}
+
+canvas {
+    display: block;
+    width: 100vw;
+    height: 100vh;
+    background: #5bb6e6;
+}
+
+#hud {
+    position: fixed;
+    top: 15px;
+    left: 15px;
+    right: 15px;
+
+    display: flex;
+    justify-content: space-between;
+
+    pointer-events: none;
+    z-index: 20;
+}
+
+.panel {
+    min-width: 190px;
+
+    padding: 10px 15px;
+
+    color: white;
+
+    background: rgba(0, 0, 0, 0.72);
+
+    border: 2px solid white;
+    border-radius: 12px;
+
+    box-shadow:
+        0 4px 15px rgba(0,0,0,0.35);
+}
+
+.panel b {
+    color: #63ff63;
+}
+
+.panel div {
+    margin: 3px 0;
+}
+
+#shield {
+    color: #ffdf4d;
+}
+
+#message {
+    position: fixed;
+
+    left: 50%;
+    top: 45%;
+
+    transform: translate(-50%, -50%);
+
+    width: min(500px, 90vw);
+
+    padding: 30px;
+
+    text-align: center;
+
+    color: white;
+
+    background: rgba(0, 0, 0, 0.9);
+
+    border: 4px solid #63ff63;
+    border-radius: 20px;
+
+    display: none;
+
+    z-index: 50;
+}
+
+#message h1 {
+    margin-top: 0;
+    font-size: 42px;
+}
+
+button {
+    padding: 12px 24px;
+
+    border: 0;
+    border-radius: 10px;
+
+    background: #63ff63;
+    color: #07101d;
+
+    font-size: 18px;
+    font-weight: bold;
+
+    cursor: pointer;
+}
+
+button:hover {
+    transform: scale(1.05);
+}
+
+#controls {
+    position: fixed;
+
+    bottom: 12px;
+    left: 50%;
+
+    transform: translateX(-50%);
+
+    padding: 9px 15px;
+
+    background: rgba(0,0,0,0.65);
+
+    color: white;
+
+    border-radius: 10px;
+
+    font-size: 14px;
+
+    text-align: center;
+
+    z-index: 20;
+}
+</style>
+</head>
+
+<body>
+
+<canvas id="game"></canvas>
+
+<div id="hud">
+
+    <div class="panel">
+        <div><b>GAME MAKER 3D RACEWAY</b></div>
+        <div>Lap: <span id="lap">1 / 3</span></div>
+        <div>Position: <span id="position">1 / 6</span></div>
+    </div>
+
+    <div class="panel">
+        <div>Speed: <span id="speed">0</span> km/h</div>
+        <div>Energy: <span id="energy">0</span>%</div>
+        <div id="shield">🛡 Fire Shield: READY</div>
+        <div>Time: <span id="time">0.0</span></div>
+    </div>
+
+</div>
+
+<div id="message">
+
+    <h1 id="messageTitle">
+        RACE COMPLETE
+    </h1>
+
+    <p id="messageText">
+        Game Maker finished the race!
+    </p>
+
+    <button onclick="restartRace()">
+        RACE AGAIN
+    </button>
+
+</div>
+
+<div id="controls">
+    W / ↑ Accelerate
+    &nbsp; | &nbsp;
+    S / ↓ Brake
+    &nbsp; | &nbsp;
+    A / ← Left
+    &nbsp; | &nbsp;
+    D / → Right
+    &nbsp; | &nbsp;
+    SPACE Boost
+</div>
+
+<script>
+
+"use strict";
+
+/* =========================================================
+   CANVAS
+========================================================= */
+
+const canvas = document.getElementById("game");
+
+const ctx = canvas.getContext("2d");
+
+let W = window.innerWidth;
+let H = window.innerHeight;
+
+canvas.width = W;
+canvas.height = H;
+
+window.addEventListener("resize", () => {
+
+    W = window.innerWidth;
+    H = window.innerHeight;
+
+    canvas.width = W;
+    canvas.height = H;
+
+});
+
+
+/* =========================================================
+   KEYBOARD
+========================================================= */
+
+const keys = {};
+
+window.addEventListener("keydown", event => {
+
+    const key = event.key.toLowerCase();
+
+    keys[key] = true;
+
+    if (
+        key === " " ||
+        key === "arrowup" ||
+        key === "arrowdown" ||
+        key === "arrowleft" ||
+        key === "arrowright"
+    ) {
+        event.preventDefault();
+    }
+
+});
+
+window.addEventListener("keyup", event => {
+
+    keys[event.key.toLowerCase()] = false;
+
+});
+
+
+/* =========================================================
+   GAME SETTINGS
+========================================================= */
+
+const TOTAL_LAPS = 3;
+
+const ROAD_LENGTH = 12000;
+
+const CAMERA_HEIGHT = 850;
+
+const DRAW_DISTANCE = 2400;
+
+let raceTime = 0;
+
+let raceFinished = false;
+
+let lastTime = performance.now();
+
+
+/* =========================================================
+   ROAD
+========================================================= */
+
+const road = [];
+
+const segmentLength = 100;
+
+const segmentCount = ROAD_LENGTH / segmentLength;
+
+
+/*
+    Original raceway shape.
+
+    It has:
+    - long straight
+    - sweeping turns
+    - bridge section
+    - wide curve
+    - final straight
+
+    It does NOT copy Luigi Raceway's layout.
+*/
+
+for (let i = 0; i < segmentCount; i++) {
+
+    const z = i * segmentLength;
+
+    let curve = 0;
+
+    if (z > 1000 && z < 2400) {
+        curve = 0.7;
+    }
+
+    if (z > 2400 && z < 3700) {
+        curve = -0.9;
+    }
+
+    if (z > 3900 && z < 5200) {
+        curve = -0.45;
+    }
+
+    if (z > 5200 && z < 6700) {
+        curve = 1.0;
+    }
+
+    if (z > 7200 && z < 8500) {
+        curve = -0.75;
+    }
+
+    if (z > 9000 && z < 10400) {
+        curve = 0.55;
+    }
+
+    road.push({
+        z: z,
+        curve: curve,
+        width: 1900
+    });
+
+}
+
+
+/* =========================================================
+   RACERS
+========================================================= */
+
+const racers = [
+
+    {
+        name: "Game Maker",
+        color: "#208cff",
+        z: 300,
+        x: 0,
+        speed: 0,
+        maxSpeed: 900,
+        player: true,
+        energy: 0,
+        shield: true,
+        lap: 1
+    },
+
+    {
+        name: "Blue Rocket",
+        color: "#3b5cff",
+        z: 150,
+        x: -0.3,
+        speed: 600,
+        maxSpeed: 730,
+        lap: 1
+    },
+
+    {
+        name: "Red Comet",
+        color: "#e63d3d",
+        z: 100,
+        x: 0.25,
+        speed: 580,
+        maxSpeed: 710,
+        lap: 1
+    },
+
+    {
+        name: "Green Runner",
+        color: "#35c95c",
+        z: 50,
+        x: -0.55,
+        speed: 570,
+        maxSpeed: 700,
+        lap: 1
+    },
+
+    {
+        name: "Golden Star",
+        color: "#f2c94c",
+        z: 0,
+        x: 0.55,
+        speed: 560,
+        maxSpeed: 690,
+        lap: 1
+    },
+
+    {
+        name: "Purple Flash",
+        color: "#a64dff",
+        z: -50,
+        x: 0,
+        speed: 550,
+        maxSpeed: 680,
+        lap: 1
+    }
+
+];
+
+const player = racers[0];
+
+
+/* =========================================================
+   TRACK OBJECTS
+========================================================= */
+
+const boostPads = [
+    1600,
+    3300,
+    5700,
+    7900,
+    10100
+];
+
+const energyRings = [
+    700,
+    1300,
+    2050,
+    2850,
+    3550,
+    4450,
+    5400,
+    6300,
+    7100,
+    8050,
+    8900,
+    9800,
+    10800
+];
+
+const obstacles = [
+    1150,
+    2750,
+    4200,
+    6100,
+    7600,
+    9400
+];
+
+
+/* =========================================================
+   POSITION
+========================================================= */
+
+function getRaceProgress(racer) {
+
+    return (
+        (racer.lap - 1) * ROAD_LENGTH +
+        racer.z
+    );
+
+}
+
+
+function getPlayerPosition() {
+
+    const sorted = [...racers].sort(
+        (a, b) =>
+            getRaceProgress(b) -
+            getRaceProgress(a)
+    );
+
+    return sorted.indexOf(player) + 1;
+
+}
+
+
+/* =========================================================
+   PLAYER UPDATE
+========================================================= */
+
+function updatePlayer(dt) {
+
+    if (raceFinished) return;
+
+    const accelerate =
+        keys["w"] ||
+        keys["arrowup"];
+
+    const brake =
+        keys["s"] ||
+        keys["arrowdown"];
+
+    const left =
+        keys["a"] ||
+        keys["arrowleft"];
+
+    const right =
+        keys["d"] ||
+        keys["arrowright"];
+
+    const boost =
+        keys[" "] ||
+        keys["space"];
+
+
+    /* ACCELERATION */
+
+    if (accelerate) {
+
+        player.speed += 950 * dt;
+
+    } else {
+
+        player.speed -= 300 * dt;
+
+    }
+
+
+    /* BRAKING */
+
+    if (brake) {
+
+        player.speed -= 1200 * dt;
+
+    }
+
+
+    /* STEERING */
+
+    if (left) {
+
+        player.x -= 1.25 * dt;
+
+    }
+
+    if (right) {
+
+        player.x += 1.25 * dt;
+
+    }
+
+
+    /* LIMIT ROAD */
+
+    player.x =
+        Math.max(
+            -0.92,
+            Math.min(0.92, player.x)
+        );
+
+
+    /* BOOST */
+
+    if (
+        boost &&
+        player.energy > 0
+    ) {
+
+        player.speed += 1500 * dt;
+
+        player.energy -= 28 * dt;
+
+    }
+
+
+    player.speed =
+        Math.max(
+            0,
+            Math.min(
+                player.speed,
+                player.maxSpeed + 500
+            )
+        );
+
+
+    /* MOVE */
+
+    player.z += player.speed * dt;
+
+
+    /* LAP */
+
+    if (player.z >= ROAD_LENGTH) {
+
+        player.z -= ROAD_LENGTH;
+
+        player.lap++;
+
+        if (player.lap > TOTAL_LAPS) {
+
+            finishRace();
+
+        }
+
+    }
+
+}
+
+
+/* =========================================================
+   CPU UPDATE
+========================================================= */
+
+function updateCPU(racer, dt) {
+
+    if (raceFinished) return;
+
+
+    const wave =
+        Math.sin(
+            performance.now() * 0.001 +
+            racer.z * 0.002
+        );
+
+
+    if (
+        racer.speed <
+        racer.maxSpeed
+    ) {
+
+        racer.speed +=
+            500 * dt;
+
+    }
+
+
+    racer.speed +=
+        wave * 20 * dt;
+
+
+    racer.speed =
+        Math.max(
+            0,
+            Math.min(
+                racer.speed,
+                racer.maxSpeed
+            )
+        );
+
+
+    racer.z +=
+        racer.speed * dt;
+
+
+    if (racer.z >= ROAD_LENGTH) {
+
+        racer.z -= ROAD_LENGTH;
+
+        racer.lap++;
+
+        if (racer.lap > TOTAL_LAPS) {
+
+            racer.lap = TOTAL_LAPS;
+
+            racer.z =
+                ROAD_LENGTH - 1;
+
+        }
+
+    }
+
+
+    racer.x +=
+        wave * 0.05 * dt;
+
+
+    racer.x =
+        Math.max(
+            -0.9,
+            Math.min(
+                0.9,
+                racer.x
+            )
+        );
+
+}
+
+
+/* =========================================================
+   ENERGY
+========================================================= */
+
+function updateEnergy() {
+
+    for (const ringZ of energyRings) {
+
+        let difference =
+            Math.abs(
+                ringZ -
+                player.z
+            );
+
+        if (
+            difference < 55 &&
+            Math.abs(player.x) < 0.4
+        ) {
+
+            player.energy =
+                Math.min(
+                    100,
+                    player.energy + 15
+                );
+
+        }
+
+    }
+
+}
+
+
+/* =========================================================
+   BOOST PADS
+========================================================= */
+
+function updateBoostPads() {
+
+    for (const padZ of boostPads) {
+
+        if (
+            Math.abs(
+                padZ -
+                player.z
+            ) < 60 &&
+            Math.abs(player.x) < 0.8
+        ) {
+
+            player.speed +=
+                900;
+
+        }
+
+    }
+
+}
+
+
+/* =========================================================
+   OBSTACLES
+========================================================= */
+
+function updateObstacles() {
+
+    if (player.shield !== true) {
+        return;
+    }
+
+
+    for (const obstacleZ of obstacles) {
+
+        if (
+            Math.abs(
+                obstacleZ -
+                player.z
+            ) < 70 &&
+            Math.abs(player.x) < 0.35
+        ) {
+
+            /*
+                Fire Shield protects Game Maker
+                from slowing down on the obstacle.
+            */
+
+            player.speed =
+                Math.max(
+                    player.speed,
+                    350
+                );
+
+        }
+
+    }
+
+}
+
+
+/* =========================================================
+   FINISH
+========================================================= */
+
+function finishRace() {
+
+    if (raceFinished) return;
+
+    raceFinished = true;
+
+    const position =
+        getPlayerPosition();
+
+
+    if (position === 1) {
+
+        document.getElementById(
+            "messageTitle"
+        ).textContent =
+            "🏆 GAME MAKER WINS!";
+
+    } else {
+
+        document.getElementById(
+            "messageTitle"
+        ).textContent =
+            "🏁 RACE COMPLETE!";
+
+    }
+
+
+    document.getElementById(
+        "messageText"
+    ).textContent =
+        "Final position: " +
+        position +
+        " / " +
+        racers.length +
+        ". Race time: " +
+        raceTime.toFixed(2) +
+        " seconds.";
+
+
+    document.getElementById(
+        "message"
+    ).style.display =
+        "block";
+
+}
+
+
+/* =========================================================
+   3D PROJECTION
+========================================================= */
+
+function project(z, x) {
+
+    let relative =
+        z - player.z;
+
+
+    /*
+        Wrap road around player.
+    */
+
+    if (relative < 0) {
+
+        relative += ROAD_LENGTH;
+
+    }
+
+
+    if (
+        relative < 0 ||
+        relative > DRAW_DISTANCE
+    ) {
+
+        return null;
+
+    }
+
+
+    const depth =
+        relative + 100;
+
+
+    const scale =
+        CAMERA_HEIGHT /
+        depth;
+
+
+    const horizon =
+        H * 0.42;
+
+
+    const y =
+        horizon +
+        scale *
+        1000;
+
+
+    const center =
+        W / 2;
+
+
+    const curve =
+        getRoadCurve(
+            player.z + relative
+        );
+
+
+    const curveOffset =
+        curve *
+        relative *
+        relative *
+        0.000004;
+
+
+    const roadX =
+        center -
+        curveOffset +
+        x *
+        W *
+        scale *
+        1.5;
+
+
+    return {
+        x: roadX,
+        y: y,
+        scale: scale
+    };
+
+}
+
+
+/* =========================================================
+   ROAD CURVE
+========================================================= */
+
+function getRoadCurve(z) {
+
+    z %= ROAD_LENGTH;
+
+    if (z < 0) {
+        z += ROAD_LENGTH;
+    }
+
+
+    const index =
+        Math.floor(
+            z / segmentLength
+        );
+
+
+    return road[index].curve;
+
+}
+
+
+/* =========================================================
+   BACKGROUND
+========================================================= */
+
+function drawSky() {
+
+    const sky =
+        ctx.createLinearGradient(
+            0,
+            0,
+            0,
+            H * 0.6
+        );
+
+    sky.addColorStop(
+        0,
+        "#237bc0"
+    );
+
+    sky.addColorStop(
+        1,
+        "#9be6ff"
+    );
+
+    ctx.fillStyle = sky;
+
+    ctx.fillRect(
+        0,
+        0,
+        W,
+        H
+    );
+
+
+    /* SUN */
+
+    ctx.fillStyle =
+        "#fff29b";
+
+    ctx.beginPath();
+
+    ctx.arc(
+        W * 0.82,
+        H * 0.18,
+        55,
+        0,
+        Math.PI * 2
+    );
+
+    ctx.fill();
+
+
+    /* CLOUDS */
+
+    drawCloud(
+        W * 0.15,
+        H * 0.18,
+        1
+    );
+
+    drawCloud(
+        W * 0.55,
+        H * 0.24,
+        0.8
+    );
+
+
+    /* HILLS */
+
+    ctx.fillStyle =
+        "#54a35c";
+
+    ctx.beginPath();
+
+    ctx.moveTo(
+        0,
+        H * 0.46
+    );
+
+    for (
+        let x = 0;
+        x <= W;
+        x += 50
+    ) {
+
+        const y =
+            H * 0.40 +
+            Math.sin(x * 0.008) *
+            45;
+
+        ctx.lineTo(
+            x,
+            y
+        );
+
+    }
+
+    ctx.lineTo(
+        W,
+        H
+    );
+
+    ctx.lineTo(
+        0,
+        H
+    );
+
+    ctx.closePath();
+
+    ctx.fill();
+
+}
+
+
+/* =========================================================
+   CLOUD
+========================================================= */
+
+function drawCloud(x, y, scale) {
+
+    ctx.fillStyle =
+        "rgba(255,255,255,0.8)";
+
+
+    ctx.beginPath();
+
+    ctx.arc(
+        x,
+        y,
+        28 * scale,
+        0,
+        Math.PI * 2
+    );
+
+    ctx.arc(
+        x + 30 * scale,
+        y - 10 * scale,
+        35 * scale,
+        0,
+        Math.PI * 2
+    );
+
+    ctx.arc(
+        x + 65 * scale,
+        y,
+        28 * scale,
+        0,
+        Math.PI * 2
+    );
+
+    ctx.fill();
+
+}
+
+
+/* =========================================================
+   3D ROAD
+========================================================= */
+
+function drawRoad() {
+
+    const horizon =
+        H * 0.42;
+
+    const bottom =
+        H;
+
+
+    /*
+        Grass
+    */
+
+    ctx.fillStyle =
+        "#4eaa55";
+
+    ctx.fillRect(
+        0,
+        horizon,
+        W,
+        H - horizon
+    );
+
+
+    /*
+        Road perspective
+    */
+
+    const roadTopWidth =
+        100;
+
+    const roadBottomWidth =
+        W * 0.95;
+
+
+    ctx.fillStyle =
+        "#3d424a";
+
+
+    ctx.beginPath();
+
+    ctx.moveTo(
+        W / 2 - roadTopWidth,
+        horizon
+    );
+
+    ctx.lineTo(
+        W / 2 + roadTopWidth,
+        horizon
+    );
+
+    ctx.lineTo(
+        W / 2 + roadBottomWidth,
+        bottom
+    );
+
+    ctx.lineTo(
+        W / 2 - roadBottomWidth,
+        bottom
+    );
+
+    ctx.closePath();
+
+    ctx.fill();
+
+
+    /*
+        Road borders
+    */
+
+    ctx.fillStyle =
+        "#f1df6a";
+
+
+    ctx.beginPath();
+
+    ctx.moveTo(
+        W / 2 - roadTopWidth,
+        horizon
+    );
+
+    ctx.lineTo(
+        W / 2 - roadTopWidth + 15,
+        horizon
+    );
+
+    ctx.lineTo(
+        W / 2 - roadBottomWidth + 30,
+        bottom
+    );
+
+    ctx.lineTo(
+        W / 2 - roadBottomWidth,
+        bottom
+    );
+
+    ctx.closePath();
+
+    ctx.fill();
+
+
+    ctx.beginPath();
+
+    ctx.moveTo(
+        W / 2 + roadTopWidth,
+        horizon
+    );
+
+    ctx.lineTo(
+        W / 2 + roadTopWidth - 15,
+        horizon
+    );
+
+    ctx.lineTo(
+        W / 2 + roadBottomWidth - 30,
+        bottom
+    );
+
+    ctx.lineTo(
+        W / 2 + roadBottomWidth,
+        bottom
+    );
+
+    ctx.closePath();
+
+    ctx.fill();
+
+
+    /*
+        Center lane markings
+    */
+
+    for (
+        let i = 0;
+        i < 16;
+        i++
+    ) {
+
+        const y =
+            horizon +
+            Math.pow(
+                i / 16,
+                2
+            ) *
+            (H - horizon);
+
+        const width =
+            3 +
+            i * 1.5;
+
+        ctx.fillStyle =
+            "#f5f5f5";
+
+        ctx.fillRect(
+            W / 2 - width / 2,
+            y,
+            width,
+            25 + i * 2
+        );
+
+    }
+
+}
+
+
+/* =========================================================
+   TRACK OBJECTS IN 3D
+========================================================= */
+
+function drawTrackObjects() {
+
+    /*
+        Energy rings
+    */
+
+    for (const ringZ of energyRings) {
+
+        const p =
+            project(
+                ringZ,
+                0
+            );
+
+        if (!p) continue;
+
+
+        const size =
+            Math.max(
+                5,
+                35 * p.scale
+            );
+
+
+        ctx.strokeStyle =
+            "#fff36a";
+
+        ctx.lineWidth =
+            Math.max(
+                2,
+                6 * p.scale
+            );
+
+
+        ctx.beginPath();
+
+        ctx.arc(
+            p.x,
+            p.y,
+            size,
+            0,
+            Math.PI * 2
+        );
+
+        ctx.stroke();
+
+    }
+
+
+    /*
+        Boost pads
+    */
+
+    for (const padZ of boostPads) {
+
+        const p =
+            project(
+                padZ,
+                0
+            );
+
+        if (!p) continue;
+
+
+        const width =
+            150 * p.scale;
+
+        const height =
+            35 * p.scale;
+
+
+        ctx.fillStyle =
+            "#f5b800";
+
+
+        ctx.fillRect(
+            p.x - width / 2,
+            p.y - height / 2,
+            width,
+            height
+        );
+
+
+        ctx.fillStyle =
+            "white";
+
+
+        ctx.font =
+            Math.max(
+                8,
+                35 * p.scale
+            ) +
+            "px Arial";
+
+        ctx.textAlign =
+            "center";
+
+        ctx.fillText(
+            ">>",
+            p.x,
+            p.y + 10 * p.scale
+        );
+
+    }
+
+
+    /*
+        Obstacles
+    */
+
+    for (const obstacleZ of obstacles) {
+
+        const p =
+            project(
+                obstacleZ,
+                0.1
+            );
+
+        if (!p) continue;
+
+
+        const size =
+            100 * p.scale;
+
+
+        ctx.fillStyle =
+            "#262626";
+
+
+        ctx.fillRect(
+            p.x - size / 2,
+            p.y - size,
+            size,
+            size
+        );
+
+
+        ctx.fillStyle =
+            "#e24a3b";
+
+
+        ctx.fillRect(
+            p.x - size * 0.3,
+            p.y - size * 0.8,
+            size * 0.6,
+            size * 0.6
+        );
+
+    }
+
+}
+
+
+/* =========================================================
+   DRAW KART
+========================================================= */
+
+function drawKart(
+    racer,
+    p,
+    size
+) {
+
+    if (!p) return;
+
+
+    const kartWidth =
+        size * 1.2;
+
+    const kartHeight =
+        size * 0.65;
+
+
+    ctx.save();
+
+    ctx.translate(
+        p.x,
+        p.y
+    );
+
+
+    /*
+        Shadow
+    */
+
+    ctx.fillStyle =
+        "rgba(0,0,0,0.3)";
+
+    ctx.beginPath();
+
+    ctx.ellipse(
+        0,
+        size * 0.35,
+        size * 0.75,
+        size * 0.25,
+        0,
+        0,
+        Math.PI * 2
+    );
+
+    ctx.fill();
+
+
+    /*
+        Wheels
+    */
+
+    ctx.fillStyle =
+        "#111";
+
+
+    ctx.fillRect(
+        -kartWidth * 0.55,
+        -kartHeight * 0.05,
+        size * 0.22,
+        size * 0.55
+    );
+
+    ctx.fillRect(
+        kartWidth * 0.33,
+        -kartHeight * 0.05,
+        size * 0.22,
+        size * 0.55
+    );
+
+
+    /*
+        Main kart body
+    */
+
+    ctx.fillStyle =
+        racer.color;
+
+
+    ctx.beginPath();
+
+    ctx.moveTo(
+        -kartWidth / 2,
+        0
+    );
+
+    ctx.lineTo(
+        kartWidth / 2,
+        0
+    );
+
+    ctx.lineTo(
+        kartWidth * 0.38,
+        -kartHeight
+    );
+
+    ctx.lineTo(
+        -kartWidth * 0.38,
+        -kartHeight
+    );
+
+    ctx.closePath();
+
+    ctx.fill();
+
+
+    /*
+        Windshield
+    */
+
+    ctx.fillStyle =
+        "#8deaff";
+
+
+    ctx.fillRect(
+        -kartWidth * 0.25,
+        -kartHeight * 0.82,
+        kartWidth * 0.5,
+        kartHeight * 0.22
+    );
+
+
+    /*
+        Game Maker Battle Arm
+    */
+
+    if (racer.player) {
+
+        ctx.fillStyle =
+            "#e7e7e7";
+
+
+        ctx.fillRect(
+            kartWidth * 0.36,
+            -kartHeight * 0.65,
+            kartWidth * 0.28,
+            kartHeight * 0.22
+        );
+
+
+        ctx.fillStyle =
+            "#e53945";
+
+
+        ctx.fillRect(
+            kartWidth * 0.56,
+            -kartHeight * 0.65,
+            kartWidth * 0.12,
+            kartHeight * 0.22
+        );
+
+    }
+
+
+    ctx.restore();
+
+}
+
+
+/* =========================================================
+   DRAW CPU KARTS
+========================================================= */
+
+function drawRacers() {
+
+    const visible = [];
+
+
+    for (const racer of racers) {
+
+        if (racer === player) continue;
+
+
+        let relative =
+            racer.z -
+            player.z;
+
+
+        if (relative < 0) {
+
+            relative +=
+                ROAD_LENGTH;
+
+        }
+
+
+        if (
+            relative >= 0 &&
+            relative < DRAW_DISTANCE
+        ) {
+
+            visible.push({
+                racer: racer,
+                relative: relative
+            });
+
+        }
+
+    }
+
+
+    visible.sort(
+        (a, b) =>
+            b.relative -
+            a.relative
+    );
+
+
+    for (const item of visible) {
+
+        const racer =
+            item.racer;
+
+
+        const p =
+            project(
+                item.relative +
+                player.z,
+                racer.x
+            );
+
+
+        if (!p) continue;
+
+
+        const size =
+            Math.max(
+                12,
+                140 * p.scale
+            );
+
+
+        drawKart(
+            racer,
+            p,
+            size
+        );
+
+    }
+
+}
+
+
+/* =========================================================
+   PLAYER KART
+========================================================= */
+
+function drawPlayerKart() {
+
+    const p = {
+
+        x: W / 2,
+
+        y: H * 0.84
+
+    };
+
+
+    drawKart(
+        player,
+        p,
+        150
+    );
+
+}
+
+
+/* =========================================================
+   HUD
+========================================================= */
+
+function updateHUD() {
+
+    document.getElementById(
+        "lap"
+    ).textContent =
+        Math.min(
+            player.lap,
+            TOTAL_LAPS
+        ) +
+        " / " +
+        TOTAL_LAPS;
+
+
+    document.getElementById(
+        "position"
+    ).textContent =
+        getPlayerPosition() +
+        " / " +
+        racers.length;
+
+
+    document.getElementById(
+        "speed"
+    ).textContent =
+        Math.round(
+            player.speed * 0.12
+        );
+
+
+    document.getElementById(
+        "energy"
+    ).textContent =
+        Math.round(
+            player.energy
+        );
+
+
+    document.getElementById(
+        "time"
+    ).textContent =
+        raceTime.toFixed(1);
+
+
+    document.getElementById(
+        "shield"
+    ).textContent =
+        player.shield
+        ? "🛡 Fire Shield: READY"
+        : "🛡 Fire Shield: OFF";
+
+}
+
+
+/* =========================================================
+   DRAW
+========================================================= */
+
+function draw() {
+
+    drawSky();
+
+    drawRoad();
+
+    drawTrackObjects();
+
+    drawRacers();
+
+    drawPlayerKart();
+
+}
+
+
+/* =========================================================
+   RESTART
+========================================================= */
+
+function restartRace() {
+
+    racers[0].z = 300;
+    racers[0].x = 0;
+    racers[0].speed = 0;
+    racers[0].lap = 1;
+    racers[0].energy = 0;
+    racers[0].shield = true;
+
+
+    racers[1].z = 150;
+    racers[2].z = 100;
+    racers[3].z = 50;
+    racers[4].z = 0;
+    racers[5].z = -50;
+
+
+    for (
+        let i = 1;
+        i < racers.length;
+        i++
+    ) {
+
+        racers[i].lap = 1;
+
+    }
+
+
+    raceTime = 0;
+
+    raceFinished = false;
+
+
+    document.getElementById(
+        "message"
+    ).style.display =
+        "none";
+
+}
+
+
+/* =========================================================
+   GAME LOOP
+========================================================= */
+
+function gameLoop(now) {
+
+    const dt =
+        Math.min(
+            0.05,
+            (now - lastTime) / 1000
+        );
+
+    lastTime = now;
+
+
+    if (!raceFinished) {
+
+        raceTime += dt;
+
+
+        updatePlayer(dt);
+
+
+        for (
+            let i = 1;
+            i < racers.length;
+            i++
+        ) {
+
+            updateCPU(
+                racers[i],
+                dt
+            );
+
+        }
+
+
+        updateEnergy();
+
+        updateBoostPads();
+
+        updateObstacles();
+
+    }
+
+
+    draw();
+
+    updateHUD();
+
+
+    requestAnimationFrame(
+        gameLoop
+    );
+
+}
+
+
+requestAnimationFrame(
+    gameLoop
+);
+
+</script>
+
+</body>
+</html>

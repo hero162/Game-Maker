@@ -1,0 +1,1182 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Game Maker Maze Attack</title>
+
+<style>
+    * {
+        box-sizing: border-box;
+    }
+
+    body {
+        margin: 0;
+        background: #08101c;
+        color: white;
+        font-family: Arial, sans-serif;
+        overflow: hidden;
+    }
+
+    #game {
+        display: block;
+        margin: 0 auto;
+        background: #101820;
+        border: 3px solid #55ff77;
+    }
+
+    #hud {
+        position: fixed;
+        top: 10px;
+        left: 10px;
+        right: 10px;
+        display: flex;
+        justify-content: space-between;
+        pointer-events: none;
+        z-index: 5;
+    }
+
+    .panel {
+        background: rgba(0, 0, 0, 0.75);
+        border: 2px solid white;
+        border-radius: 10px;
+        padding: 9px 13px;
+    }
+
+    #message {
+        position: fixed;
+        left: 50%;
+        top: 50%;
+        transform: translate(-50%, -50%);
+        background: rgba(0,0,0,0.9);
+        border: 3px solid #55ff77;
+        border-radius: 15px;
+        padding: 25px;
+        text-align: center;
+        display: none;
+        z-index: 10;
+    }
+
+    button {
+        border: none;
+        border-radius: 8px;
+        padding: 10px 18px;
+        font-weight: bold;
+        cursor: pointer;
+    }
+
+    #restart {
+        background: #55ff77;
+    }
+
+    #controls {
+        position: fixed;
+        bottom: 8px;
+        left: 50%;
+        transform: translateX(-50%);
+        background: rgba(0,0,0,0.7);
+        padding: 8px 14px;
+        border-radius: 8px;
+        font-size: 14px;
+        text-align: center;
+    }
+</style>
+</head>
+
+<body>
+
+<canvas id="game"></canvas>
+
+<div id="hud">
+    <div class="panel">
+        <b>🎮 GAME MAKER MAZE ATTACK</b><br>
+        Health: <span id="health">100</span><br>
+        Enemies: <span id="enemies">0</span>
+    </div>
+
+    <div class="panel">
+        Energy: <span id="energy">100</span><br>
+        Key: <span id="key">NO</span><br>
+        Score: <span id="score">0</span>
+    </div>
+</div>
+
+<div id="message">
+    <h1 id="messageTitle">Maze Complete!</h1>
+    <p id="messageText"></p>
+    <button id="restart" onclick="restartGame()">Play Again</button>
+</div>
+
+<div id="controls">
+    W / ↑ / A / ← / S / ↓ / D / → = Move
+    &nbsp; | &nbsp;
+    SPACE = Battle Arm Attack
+</div>
+
+<script>
+"use strict";
+
+/* =========================================
+   CANVAS
+========================================= */
+
+const canvas = document.getElementById("game");
+const ctx = canvas.getContext("2d");
+
+const TILE = 40;
+
+const COLS = 21;
+const ROWS = 15;
+
+canvas.width = COLS * TILE;
+canvas.height = ROWS * TILE;
+
+
+/* =========================================
+   MAZE
+
+   # = wall
+   . = floor
+   P = player start
+   E = enemy
+   K = key
+   X = exit
+========================================= */
+
+const mazeMap = [
+    "#####################",
+    "#P....#.......#....X#",
+    "#.###.#.#####.#.###.#",
+    "#...#.#.....#.#...#.#",
+    "###.#.#####.#.###.#.#",
+    "#...#.....#.#.....#.#",
+    "#.#######.#.#####.#.#",
+    "#.........#.......#.#",
+    "#.#######.#######.#.#",
+    "#.#.....#.........#.#",
+    "#.#.###.#########.#.#",
+    "#...#...........#...#",
+    "###.#.#########.#.###",
+    "#K..#.....E.....#...#",
+    "#####################"
+];
+
+
+/* =========================================
+   GAME VARIABLES
+========================================= */
+
+let player;
+
+let enemies = [];
+
+let keyCollected = false;
+
+let score = 0;
+
+let gameOver = false;
+
+let attackCooldown = 0;
+
+let hurtCooldown = 0;
+
+
+/* =========================================
+   KEYBOARD
+========================================= */
+
+const keys = {};
+
+window.addEventListener("keydown", event => {
+
+    keys[event.key.toLowerCase()] = true;
+
+    if (
+        event.key === " " ||
+        event.key.startsWith("Arrow")
+    ) {
+        event.preventDefault();
+    }
+
+});
+
+window.addEventListener("keyup", event => {
+
+    keys[event.key.toLowerCase()] = false;
+
+});
+
+
+/* =========================================
+   COLLISION
+========================================= */
+
+function isWall(x, y) {
+
+    const col = Math.floor(x / TILE);
+    const row = Math.floor(y / TILE);
+
+    if (
+        col < 0 ||
+        col >= COLS ||
+        row < 0 ||
+        row >= ROWS
+    ) {
+        return true;
+    }
+
+    return mazeMap[row][col] === "#";
+}
+
+
+/* =========================================
+   FIND STARTS
+========================================= */
+
+function setupGame() {
+
+    enemies = [];
+
+    keyCollected = false;
+
+    score = 0;
+
+    gameOver = false;
+
+    attackCooldown = 0;
+
+    hurtCooldown = 0;
+
+    for (let row = 0; row < ROWS; row++) {
+
+        for (let col = 0; col < COLS; col++) {
+
+            const tile = mazeMap[row][col];
+
+            if (tile === "P") {
+
+                player = {
+                    x: col * TILE + TILE / 2,
+                    y: row * TILE + TILE / 2,
+                    radius: 13,
+                    speed: 3.2,
+                    health: 100,
+                    energy: 100,
+                    direction: "right"
+                };
+
+            }
+
+            if (tile === "E") {
+
+                enemies.push({
+                    x: col * TILE + TILE / 2,
+                    y: row * TILE + TILE / 2,
+                    radius: 13,
+                    health: 3,
+                    speed: 1.25,
+                    moveTimer: 0,
+                    directionX: 0,
+                    directionY: 0
+                });
+
+            }
+
+        }
+    }
+
+    updateHUD();
+}
+
+
+/* =========================================
+   MOVE WITH WALL COLLISION
+========================================= */
+
+function moveEntity(entity, dx, dy) {
+
+    const newX = entity.x + dx;
+    const newY = entity.y + dy;
+
+    const margin = entity.radius;
+
+    if (
+        !isWall(newX - margin, entity.y) &&
+        !isWall(newX + margin, entity.y)
+    ) {
+        entity.x = newX;
+    }
+
+    if (
+        !isWall(entity.x, newY - margin) &&
+        !isWall(entity.x, newY + margin)
+    ) {
+        entity.y = newY;
+    }
+}
+
+
+/* =========================================
+   PLAYER MOVEMENT
+========================================= */
+
+function updatePlayer() {
+
+    let dx = 0;
+    let dy = 0;
+
+    if (
+        keys["w"] ||
+        keys["arrowup"]
+    ) {
+        dy -= 1;
+        player.direction = "up";
+    }
+
+    if (
+        keys["s"] ||
+        keys["arrowdown"]
+    ) {
+        dy += 1;
+        player.direction = "down";
+    }
+
+    if (
+        keys["a"] ||
+        keys["arrowleft"]
+    ) {
+        dx -= 1;
+        player.direction = "left";
+    }
+
+    if (
+        keys["d"] ||
+        keys["arrowright"]
+    ) {
+        dx += 1;
+        player.direction = "right";
+    }
+
+    if (dx !== 0 || dy !== 0) {
+
+        const length =
+            Math.sqrt(dx * dx + dy * dy);
+
+        dx /= length;
+        dy /= length;
+
+        moveEntity(
+            player,
+            dx * player.speed,
+            dy * player.speed
+        );
+    }
+
+}
+
+
+/* =========================================
+   ATTACK
+========================================= */
+
+function attack() {
+
+    if (attackCooldown > 0) {
+        return;
+    }
+
+    if (player.energy < 10) {
+        return;
+    }
+
+    player.energy -= 10;
+
+    attackCooldown = 18;
+
+    /*
+       The Battle Arm attack reaches
+       a short distance in front of Game Maker.
+    */
+
+    let attackX = player.x;
+    let attackY = player.y;
+
+    if (player.direction === "up") {
+        attackY -= 35;
+    }
+
+    if (player.direction === "down") {
+        attackY += 35;
+    }
+
+    if (player.direction === "left") {
+        attackX -= 35;
+    }
+
+    if (player.direction === "right") {
+        attackX += 35;
+    }
+
+    for (let i = enemies.length - 1; i >= 0; i--) {
+
+        const enemy = enemies[i];
+
+        const distance =
+            Math.hypot(
+                enemy.x - attackX,
+                enemy.y - attackY
+            );
+
+        if (distance < 32) {
+
+            enemy.health--;
+
+            if (enemy.health <= 0) {
+
+                enemies.splice(i, 1);
+
+                score += 100;
+            }
+        }
+    }
+}
+
+
+/* =========================================
+   ENEMY AI
+========================================= */
+
+function updateEnemies() {
+
+    for (const enemy of enemies) {
+
+        const distance =
+            Math.hypot(
+                player.x - enemy.x,
+                player.y - enemy.y
+            );
+
+        /*
+           If close enough, chase Game Maker.
+        */
+
+        if (distance < 250) {
+
+            let dx =
+                player.x - enemy.x;
+
+            let dy =
+                player.y - enemy.y;
+
+            const length =
+                Math.hypot(dx, dy);
+
+            if (length > 0) {
+
+                dx /= length;
+                dy /= length;
+
+                const oldX = enemy.x;
+                const oldY = enemy.y;
+
+                moveEntity(
+                    enemy,
+                    dx * enemy.speed,
+                    dy * enemy.speed
+                );
+
+                /*
+                   If blocked, try another direction.
+                */
+
+                if (
+                    oldX === enemy.x &&
+                    oldY === enemy.y
+                ) {
+
+                    moveEntity(
+                        enemy,
+                        -dy * enemy.speed,
+                        dx * enemy.speed
+                    );
+
+                }
+            }
+
+        } else {
+
+            /*
+               Simple wandering.
+            */
+
+            enemy.moveTimer--;
+
+            if (enemy.moveTimer <= 0) {
+
+                const directions = [
+                    [1, 0],
+                    [-1, 0],
+                    [0, 1],
+                    [0, -1]
+                ];
+
+                const choice =
+                    directions[
+                        Math.floor(
+                            Math.random() *
+                            directions.length
+                        )
+                    ];
+
+                enemy.directionX = choice[0];
+                enemy.directionY = choice[1];
+
+                enemy.moveTimer = 50 + Math.random() * 80;
+            }
+
+            moveEntity(
+                enemy,
+                enemy.directionX * enemy.speed,
+                enemy.directionY * enemy.speed
+            );
+        }
+
+
+        /*
+           Enemy touches player.
+        */
+
+        if (
+            distance < 28 &&
+            hurtCooldown <= 0
+        ) {
+
+            player.health -= 10;
+
+            hurtCooldown = 45;
+
+            if (player.health <= 0) {
+
+                endGame(false);
+            }
+        }
+    }
+}
+
+
+/* =========================================
+   COLLECT KEY
+========================================= */
+
+function checkKey() {
+
+    for (let row = 0; row < ROWS; row++) {
+
+        for (let col = 0; col < COLS; col++) {
+
+            if (mazeMap[row][col] === "K") {
+
+                const x =
+                    col * TILE + TILE / 2;
+
+                const y =
+                    row * TILE + TILE / 2;
+
+                if (
+                    Math.hypot(
+                        player.x - x,
+                        player.y - y
+                    ) < 25
+                ) {
+
+                    keyCollected = true;
+
+                    score += 250;
+                }
+            }
+        }
+    }
+}
+
+
+/* =========================================
+   CHECK EXIT
+========================================= */
+
+function checkExit() {
+
+    for (let row = 0; row < ROWS; row++) {
+
+        for (let col = 0; col < COLS; col++) {
+
+            if (mazeMap[row][col] === "X") {
+
+                const x =
+                    col * TILE + TILE / 2;
+
+                const y =
+                    row * TILE + TILE / 2;
+
+                if (
+                    Math.hypot(
+                        player.x - x,
+                        player.y - y
+                    ) < 25
+                ) {
+
+                    if (keyCollected) {
+
+                        endGame(true);
+
+                    }
+                }
+            }
+        }
+    }
+}
+
+
+/* =========================================
+   END GAME
+========================================= */
+
+function endGame(won) {
+
+    gameOver = true;
+
+    const title =
+        document.getElementById(
+            "messageTitle"
+        );
+
+    const text =
+        document.getElementById(
+            "messageText"
+        );
+
+    if (won) {
+
+        title.textContent =
+            "🏆 MAZE COMPLETE!";
+
+        text.textContent =
+            "Game Maker reached the exit! " +
+            "Score: " +
+            score;
+
+    } else {
+
+        title.textContent =
+            "GAME OVER";
+
+        text.textContent =
+            "Game Maker ran out of health.";
+
+    }
+
+    document.getElementById(
+        "message"
+    ).style.display = "block";
+}
+
+
+/* =========================================
+   DRAW MAZE
+========================================= */
+
+function drawMaze() {
+
+    for (let row = 0; row < ROWS; row++) {
+
+        for (let col = 0; col < COLS; col++) {
+
+            const tile =
+                mazeMap[row][col];
+
+            const x =
+                col * TILE;
+
+            const y =
+                row * TILE;
+
+
+            /*
+               Floor
+            */
+
+            ctx.fillStyle =
+                "#182636";
+
+            ctx.fillRect(
+                x,
+                y,
+                TILE,
+                TILE
+            );
+
+
+            /*
+               Walls
+            */
+
+            if (tile === "#") {
+
+                ctx.fillStyle =
+                    "#25476a";
+
+                ctx.fillRect(
+                    x,
+                    y,
+                    TILE,
+                    TILE
+                );
+
+                ctx.strokeStyle =
+                    "#3971a5";
+
+                ctx.lineWidth = 2;
+
+                ctx.strokeRect(
+                    x + 1,
+                    y + 1,
+                    TILE - 2,
+                    TILE - 2
+                );
+
+            }
+
+
+            /*
+               Key
+            */
+
+            if (tile === "K") {
+
+                if (!keyCollected) {
+
+                    ctx.fillStyle =
+                        "#ffd83d";
+
+                    ctx.beginPath();
+
+                    ctx.arc(
+                        x + 18,
+                        y + 20,
+                        8,
+                        0,
+                        Math.PI * 2
+                    );
+
+                    ctx.fill();
+
+                    ctx.fillRect(
+                        x + 25,
+                        y + 17,
+                        10,
+                        5
+                    );
+
+                    ctx.fillRect(
+                        x + 30,
+                        y + 21,
+                        5,
+                        5
+                    );
+                }
+            }
+
+
+            /*
+               Exit
+            */
+
+            if (tile === "X") {
+
+                ctx.fillStyle =
+                    keyCollected
+                    ? "#55ff77"
+                    : "#777";
+
+                ctx.fillRect(
+                    x + 7,
+                    y + 5,
+                    TILE - 14,
+                    TILE - 10
+                );
+
+                ctx.fillStyle =
+                    "#07101c";
+
+                ctx.fillRect(
+                    x + 13,
+                    y + 12,
+                    5,
+                    5
+                );
+            }
+
+        }
+    }
+}
+
+
+/* =========================================
+   DRAW PLAYER
+========================================= */
+
+function drawPlayer() {
+
+    ctx.save();
+
+    ctx.translate(
+        player.x,
+        player.y
+    );
+
+
+    /*
+       Fire Shield
+    */
+
+    ctx.strokeStyle =
+        "rgba(255,160,30,0.8)";
+
+    ctx.lineWidth = 3;
+
+    ctx.beginPath();
+
+    ctx.arc(
+        0,
+        0,
+        player.radius + 7,
+        0,
+        Math.PI * 2
+    );
+
+    ctx.stroke();
+
+
+    /*
+       Body
+    */
+
+    ctx.fillStyle =
+        "#208cff";
+
+    ctx.beginPath();
+
+    ctx.arc(
+        0,
+        0,
+        player.radius,
+        0,
+        Math.PI * 2
+    );
+
+    ctx.fill();
+
+
+    /*
+       Battle Arm
+    */
+
+    ctx.fillStyle =
+        "#e8e8e8";
+
+    if (player.direction === "right") {
+
+        ctx.fillRect(
+            7,
+            -7,
+            18,
+            10
+        );
+
+    } else if (player.direction === "left") {
+
+        ctx.fillRect(
+            -25,
+            -7,
+            18,
+            10
+        );
+
+    } else if (player.direction === "up") {
+
+        ctx.fillRect(
+            -7,
+            -25,
+            10,
+            18
+        );
+
+    } else {
+
+        ctx.fillRect(
+            -7,
+            7,
+            10,
+            18
+        );
+    }
+
+
+    ctx.restore();
+}
+
+
+/* =========================================
+   DRAW ENEMIES
+========================================= */
+
+function drawEnemies() {
+
+    for (const enemy of enemies) {
+
+        ctx.save();
+
+        ctx.translate(
+            enemy.x,
+            enemy.y
+        );
+
+
+        /*
+           Enemy body
+        */
+
+        ctx.fillStyle =
+            "#d83f4d";
+
+        ctx.beginPath();
+
+        ctx.arc(
+            0,
+            0,
+            enemy.radius,
+            0,
+            Math.PI * 2
+        );
+
+        ctx.fill();
+
+
+        /*
+           Enemy core
+        */
+
+        ctx.fillStyle =
+            "#ff9b3d";
+
+        ctx.beginPath();
+
+        ctx.arc(
+            0,
+            0,
+            5,
+            0,
+            Math.PI * 2
+        );
+
+        ctx.fill();
+
+
+        /*
+           Health indicator
+        */
+
+        ctx.fillStyle =
+            "#222";
+
+        ctx.fillRect(
+            -15,
+            -23,
+            30,
+            5
+        );
+
+        ctx.fillStyle =
+            "#55ff77";
+
+        ctx.fillRect(
+            -15,
+            -23,
+            10 * enemy.health,
+            5
+        );
+
+
+        ctx.restore();
+    }
+}
+
+
+/* =========================================
+   ATTACK EFFECT
+========================================= */
+
+function drawAttackEffect() {
+
+    if (
+        attackCooldown <= 12 &&
+        attackCooldown > 0
+    ) {
+
+        let x = player.x;
+        let y = player.y;
+
+        if (player.direction === "up") y -= 35;
+        if (player.direction === "down") y += 35;
+        if (player.direction === "left") x -= 35;
+        if (player.direction === "right") x += 35;
+
+        ctx.strokeStyle =
+            "#62f5ff";
+
+        ctx.lineWidth = 5;
+
+        ctx.beginPath();
+
+        ctx.arc(
+            x,
+            y,
+            17,
+            0,
+            Math.PI * 2
+        );
+
+        ctx.stroke();
+    }
+}
+
+
+/* =========================================
+   HUD
+========================================= */
+
+function updateHUD() {
+
+    document.getElementById(
+        "health"
+    ).textContent =
+        Math.max(
+            0,
+            Math.round(player.health)
+        );
+
+    document.getElementById(
+        "energy"
+    ).textContent =
+        Math.round(player.energy);
+
+    document.getElementById(
+        "enemies"
+    ).textContent =
+        enemies.length;
+
+    document.getElementById(
+        "key"
+    ).textContent =
+        keyCollected
+        ? "YES"
+        : "NO";
+
+    document.getElementById(
+        "score"
+    ).textContent =
+        score;
+}
+
+
+/* =========================================
+   RESTART
+========================================= */
+
+function restartGame() {
+
+    setupGame();
+
+    document.getElementById(
+        "message"
+    ).style.display = "none";
+}
+
+
+/* =========================================
+   GAME LOOP
+========================================= */
+
+function gameLoop() {
+
+    ctx.clearRect(
+        0,
+        0,
+        canvas.width,
+        canvas.height
+    );
+
+
+    if (!gameOver) {
+
+        updatePlayer();
+
+        updateEnemies();
+
+        checkKey();
+
+        checkExit();
+
+        if (keys[" "]) {
+
+            attack();
+
+        }
+
+        if (attackCooldown > 0) {
+            attackCooldown--;
+        }
+
+        if (hurtCooldown > 0) {
+            hurtCooldown--;
+        }
+
+        /*
+           Slowly regenerate energy.
+        */
+
+        player.energy =
+            Math.min(
+                100,
+                player.energy + 0.04
+            );
+    }
+
+
+    drawMaze();
+
+    drawEnemies();
+
+    drawPlayer();
+
+    drawAttackEffect();
+
+    updateHUD();
+
+    requestAnimationFrame(
+        gameLoop
+    );
+}
+
+
+/* =========================================
+   START GAME
+========================================= */
+
+setupGame();
+
+gameLoop();
+
+</script>
+
+</body>
+</html>

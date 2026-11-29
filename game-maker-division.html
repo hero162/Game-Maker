@@ -1,0 +1,226 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Game Maker Division Challenge</title>
+
+<style>
+    * {
+        box-sizing: border-box;
+    }
+
+    body {
+        margin: 0;
+        background: #071b10;
+        color: white;
+        font-family: Arial, sans-serif;
+        text-align: center;
+    }
+
+    h1 {
+        color: #55ff66;
+        text-shadow: 0 0 12px #00ff44;
+        margin-top: 30px;
+    }
+
+    .game {
+        width: 90%;
+        max-width: 600px;
+        margin: 30px auto;
+        padding: 30px;
+        background: #10291a;
+        border: 3px solid #55ff66;
+        border-radius: 20px;
+        box-shadow: 0 0 25px #00ff44;
+    }
+
+    .stats {
+        font-size: 20px;
+        margin: 12px;
+    }
+
+    #question {
+        font-size: 48px;
+        font-weight: bold;
+        margin: 35px 0;
+    }
+
+    input {
+        width: 190px;
+        padding: 12px;
+        font-size: 25px;
+        text-align: center;
+        border-radius: 10px;
+        border: 2px solid #55ff66;
+        outline: none;
+    }
+
+    button {
+        margin: 12px 5px;
+        padding: 12px 22px;
+        font-size: 17px;
+        font-weight: bold;
+        border-radius: 10px;
+        border: 2px solid #55ff66;
+        background: #173d24;
+        color: white;
+        cursor: pointer;
+    }
+
+    button:hover {
+        background: #28633a;
+    }
+
+    #result {
+        min-height: 35px;
+        margin: 20px;
+        font-size: 22px;
+        font-weight: bold;
+    }
+
+    .instructions {
+        margin-top: 25px;
+        color: #b9ffbf;
+        line-height: 1.5;
+    }
+</style>
+</head>
+
+<body>
+
+<h1>🎮 Game Maker Division Challenge</h1>
+
+<div class="game">
+
+    <div class="stats">
+        ⭐ Score: <span id="score">0</span>
+    </div>
+
+    <div class="stats">
+        🔢 Question: <span id="questionNumber">1</span>
+    </div>
+
+    <div id="question">
+        12 ÷ 3 = ?
+    </div>
+
+    <input
+        type="number"
+        id="answer"
+        placeholder="Answer"
+        min="0"
+        onkeydown="checkEnter(event)"
+    >
+
+    <br>
+
+    <button onclick="checkAnswer()">✅ Check Answer</button>
+    <button onclick="newQuestion()">➡️ Skip</button>
+    <button onclick="restartGame()">🔄 Restart</button>
+
+    <div id="result"></div>
+
+    <div class="instructions">
+        Enter your answer and press <b>Check Answer</b>.<br>
+        You can also press <b>Enter</b> on your keyboard.
+    </div>
+
+</div>
+
+<script>
+
+let dividend;
+let divisor;
+let correctAnswer;
+
+let score = 0;
+let questionNumber = 1;
+
+function newQuestion() {
+
+    // Creates a whole-number division problem.
+    divisor = Math.floor(Math.random() * 12) + 1;
+
+    correctAnswer = Math.floor(Math.random() * 12) + 1;
+
+    dividend = divisor * correctAnswer;
+
+    document.getElementById("question").textContent =
+        dividend + " ÷ " + divisor + " = ?";
+
+    document.getElementById("answer").value = "";
+
+    document.getElementById("result").textContent = "";
+
+    document.getElementById("answer").focus();
+}
+
+function checkAnswer() {
+
+    const input =
+        document.getElementById("answer").value;
+
+    if (input === "") {
+        document.getElementById("result").textContent =
+            "⚠️ Please enter an answer.";
+        return;
+    }
+
+    const userAnswer = Number(input);
+
+    if (userAnswer === correctAnswer) {
+
+        score += 10;
+
+        document.getElementById("score").textContent =
+            score;
+
+        document.getElementById("result").textContent =
+            "🎉 Correct! Excellent work!";
+
+        setTimeout(function() {
+
+            questionNumber++;
+
+            document.getElementById("questionNumber").textContent =
+                questionNumber;
+
+            newQuestion();
+
+        }, 800);
+
+    } else {
+
+        document.getElementById("result").textContent =
+            "❌ Try again!";
+    }
+}
+
+function checkEnter(event) {
+
+    if (event.key === "Enter") {
+        checkAnswer();
+    }
+}
+
+function restartGame() {
+
+    score = 0;
+    questionNumber = 1;
+
+    document.getElementById("score").textContent =
+        score;
+
+    document.getElementById("questionNumber").textContent =
+        questionNumber;
+
+    newQuestion();
+}
+
+newQuestion();
+
+</script>
+
+</body>
+</html>

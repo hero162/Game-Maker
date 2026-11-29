@@ -1,0 +1,303 @@
+```html
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Game Maker - 2D Card Match</title>
+
+<style>
+    * {
+        box-sizing: border-box;
+    }
+
+    body {
+        margin: 0;
+        min-height: 100vh;
+        background: linear-gradient(135deg, #073b19, #0b6b2c, #12a63f);
+        font-family: Arial, sans-serif;
+        color: white;
+        text-align: center;
+    }
+
+    h1 {
+        margin: 20px 0 5px;
+        font-size: 42px;
+        text-shadow: 3px 3px #003b12;
+    }
+
+    .subtitle {
+        margin-bottom: 15px;
+        font-size: 18px;
+    }
+
+    .info {
+        display: flex;
+        justify-content: center;
+        gap: 30px;
+        margin-bottom: 18px;
+        font-size: 20px;
+        font-weight: bold;
+    }
+
+    #gameBoard {
+        width: min(90vw, 650px);
+        margin: auto;
+        display: grid;
+        grid-template-columns: repeat(4, 1fr);
+        gap: 12px;
+    }
+
+    .card {
+        height: 130px;
+        perspective: 800px;
+        cursor: pointer;
+    }
+
+    .card-inner {
+        position: relative;
+        width: 100%;
+        height: 100%;
+        transition: transform 0.45s;
+        transform-style: preserve-3d;
+    }
+
+    .card.flipped .card-inner,
+    .card.matched .card-inner {
+        transform: rotateY(180deg);
+    }
+
+    .card-front,
+    .card-back {
+        position: absolute;
+        width: 100%;
+        height: 100%;
+        border-radius: 14px;
+        backface-visibility: hidden;
+        display: flex;
+        justify-content: center;
+        align-items: center;
+        box-shadow: 0 5px 12px rgba(0,0,0,0.35);
+    }
+
+    .card-back {
+        background: #10234d;
+        border: 5px solid white;
+        font-size: 42px;
+        font-weight: bold;
+        color: #35ff67;
+    }
+
+    .card-front {
+        background: white;
+        color: #111;
+        transform: rotateY(180deg);
+        border: 5px solid #35ff67;
+        font-size: 50px;
+    }
+
+    .card.matched .card-front {
+        background: #caffd5;
+        border-color: #fff700;
+    }
+
+    #message {
+        min-height: 30px;
+        margin: 18px;
+        font-size: 22px;
+        font-weight: bold;
+    }
+
+    button {
+        padding: 12px 25px;
+        margin-bottom: 25px;
+        border: none;
+        border-radius: 10px;
+        background: #fff700;
+        color: #111;
+        font-size: 18px;
+        font-weight: bold;
+        cursor: pointer;
+    }
+
+    button:hover {
+        background: white;
+        transform: scale(1.05);
+    }
+
+    @media (max-width: 600px) {
+        h1 {
+            font-size: 30px;
+        }
+
+        .card {
+            height: 90px;
+        }
+
+        .card-front {
+            font-size: 35px;
+        }
+
+        .card-back {
+            font-size: 30px;
+        }
+
+        #gameBoard {
+            gap: 8px;
+        }
+    }
+</style>
+</head>
+
+<body>
+
+<h1>🎮 GAME MAKER</h1>
+<div class="subtitle">2D Card Match</div>
+
+<div class="info">
+    <div>Moves: <span id="moves">0</span></div>
+    <div>Pairs: <span id="pairs">0</span>/8</div>
+</div>
+
+<div id="gameBoard"></div>
+
+<div id="message">Find all 8 matching pairs!</div>
+
+<button onclick="startGame()">🔄 Restart Game</button>
+
+<script>
+    const symbols = [
+        "🎮", "🎮",
+        "⚡", "⚡",
+        "🔥", "🔥",
+        "💎", "💎",
+        "⭐", "⭐",
+        "🛡️", "🛡️",
+        "🚀", "🚀",
+        "👾", "👾"
+    ];
+
+    let firstCard = null;
+    let secondCard = null;
+    let lockBoard = false;
+    let moves = 0;
+    let matchedPairs = 0;
+
+    const board = document.getElementById("gameBoard");
+    const movesDisplay = document.getElementById("moves");
+    const pairsDisplay = document.getElementById("pairs");
+    const message = document.getElementById("message");
+
+    function shuffle(array) {
+        for (let i = array.length - 1; i > 0; i--) {
+            const randomIndex = Math.floor(Math.random() * (i + 1));
+
+            [array[i], array[randomIndex]] =
+            [array[randomIndex], array[i]];
+        }
+
+        return array;
+    }
+
+    function startGame() {
+        board.innerHTML = "";
+
+        firstCard = null;
+        secondCard = null;
+        lockBoard = false;
+        moves = 0;
+        matchedPairs = 0;
+
+        movesDisplay.textContent = moves;
+        pairsDisplay.textContent = matchedPairs;
+        message.textContent = "Find all 8 matching pairs!";
+
+        const shuffledCards = shuffle([...symbols]);
+
+        shuffledCards.forEach(symbol => {
+            const card = document.createElement("div");
+
+            card.className = "card";
+            card.dataset.symbol = symbol;
+
+            card.innerHTML = `
+                <div class="card-inner">
+                    <div class="card-back">GM</div>
+                    <div class="card-front">${symbol}</div>
+                </div>
+            `;
+
+            card.addEventListener("click", flipCard);
+
+            board.appendChild(card);
+        });
+    }
+
+    function flipCard() {
+        if (lockBoard) return;
+        if (this === firstCard) return;
+        if (this.classList.contains("matched")) return;
+
+        this.classList.add("flipped");
+
+        if (!firstCard) {
+            firstCard = this;
+            return;
+        }
+
+        secondCard = this;
+        moves++;
+        movesDisplay.textContent = moves;
+
+        checkMatch();
+    }
+
+    function checkMatch() {
+        const isMatch =
+            firstCard.dataset.symbol === secondCard.dataset.symbol;
+
+        if (isMatch) {
+            disableMatchedCards();
+        } else {
+            unflipCards();
+        }
+    }
+
+    function disableMatchedCards() {
+        firstCard.classList.add("matched");
+        secondCard.classList.add("matched");
+
+        matchedPairs++;
+        pairsDisplay.textContent = matchedPairs;
+
+        resetTurn();
+
+        if (matchedPairs === 8) {
+            message.textContent =
+                "🏆 You matched every card! Game Maker wins!";
+        }
+    }
+
+    function unflipCards() {
+        lockBoard = true;
+
+        setTimeout(() => {
+            firstCard.classList.remove("flipped");
+            secondCard.classList.remove("flipped");
+
+            resetTurn();
+        }, 900);
+    }
+
+    function resetTurn() {
+        firstCard = null;
+        secondCard = null;
+        lockBoard = false;
+    }
+
+    startGame();
+</script>
+
+</body>
+</html>
+```

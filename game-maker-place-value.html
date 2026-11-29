@@ -1,0 +1,220 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Game Maker Place Value Challenge</title>
+
+<style>
+    * { box-sizing: border-box; }
+
+    body {
+        margin: 0;
+        padding: 20px;
+        background: #071b10;
+        color: white;
+        font-family: Arial, sans-serif;
+        text-align: center;
+    }
+
+    h1 {
+        color: #55ff66;
+        text-shadow: 0 0 10px #00ff44;
+    }
+
+    .game {
+        max-width: 650px;
+        margin: 20px auto;
+        padding: 25px;
+        background: #10291a;
+        border: 3px solid #55ff66;
+        border-radius: 18px;
+    }
+
+    .number {
+        margin: 20px;
+        color: #ffdf4d;
+        font-size: 55px;
+        font-weight: bold;
+    }
+
+    .place-row {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 12px;
+        margin: 12px 0;
+        padding: 12px;
+        background: #173d24;
+        border-radius: 10px;
+    }
+
+    .place-row label {
+        font-size: 18px;
+        text-align: left;
+    }
+
+    input {
+        width: 100px;
+        padding: 10px;
+        border: 2px solid #55ff66;
+        border-radius: 8px;
+        font-size: 20px;
+        text-align: center;
+    }
+
+    button {
+        margin: 8px 4px;
+        padding: 12px 18px;
+        background: #1b6530;
+        border: 2px solid #55ff66;
+        border-radius: 8px;
+        color: white;
+        font-size: 16px;
+        font-weight: bold;
+        cursor: pointer;
+    }
+
+    button:hover {
+        background: #278b40;
+    }
+
+    #message {
+        min-height: 30px;
+        margin: 18px 0;
+        font-size: 20px;
+        font-weight: bold;
+    }
+
+    .score {
+        font-size: 20px;
+    }
+</style>
+</head>
+
+<body>
+
+<h1>🎮 Game Maker Place Value Challenge</h1>
+
+<div class="game">
+
+    <div class="score">
+        ⭐ Score: <span id="score">0</span>
+    </div>
+
+    <p>How many thousands, hundreds, tens, and ones?</p>
+
+    <div class="number" id="number">4,321</div>
+
+    <div class="place-row">
+        <label for="thousands">🟦 Thousands (1,000)</label>
+        <input id="thousands" type="number" min="0" max="9">
+    </div>
+
+    <div class="place-row">
+        <label for="hundreds">🟩 Hundreds (100)</label>
+        <input id="hundreds" type="number" min="0" max="9">
+    </div>
+
+    <div class="place-row">
+        <label for="tens">🟨 Tens (10)</label>
+        <input id="tens" type="number" min="0" max="9">
+    </div>
+
+    <div class="place-row">
+        <label for="ones">🟥 Ones (1)</label>
+        <input id="ones" type="number" min="0" max="9">
+    </div>
+
+    <div id="message"></div>
+
+    <button onclick="checkAnswer()">✅ Check Answer</button>
+    <button onclick="newQuestion()">➡️ Next Number</button>
+    <button onclick="restartGame()">🔄 Restart</button>
+
+</div>
+
+<script>
+let currentNumber = 4321;
+let score = 0;
+let questionCount = 0;
+let answered = false;
+
+function newQuestion() {
+    currentNumber = Math.floor(Math.random() * 9000) + 1000;
+    questionCount++;
+    answered = false;
+
+    document.getElementById("number").textContent =
+        currentNumber.toLocaleString("en-US");
+
+    ["thousands", "hundreds", "tens", "ones"].forEach(id => {
+        document.getElementById(id).value = "";
+    });
+
+    document.getElementById("message").textContent = "";
+    document.getElementById("thousands").focus();
+}
+
+function checkAnswer() {
+    if (answered) {
+        document.getElementById("message").textContent =
+            "Press Next Number to continue!";
+        return;
+    }
+
+    const digits = String(currentNumber).padStart(4, "0");
+    const ids = ["thousands", "hundreds", "tens", "ones"];
+
+    for (const id of ids) {
+        if (document.getElementById(id).value === "") {
+            document.getElementById("message").textContent =
+                "Please fill in all four answers.";
+            return;
+        }
+    }
+
+    const userDigits = ids.map(id =>
+        Number(document.getElementById(id).value)
+    );
+
+    const correctDigits = digits.split("").map(Number);
+
+    const correct = userDigits.every(
+        (digit, index) => digit === correctDigits[index]
+    );
+
+    answered = true;
+
+    if (correct) {
+        score += 10;
+        document.getElementById("score").textContent = score;
+
+        document.getElementById("message").textContent =
+            "🎉 Correct! Great place-value work!";
+    } else {
+        document.getElementById("message").textContent =
+            "Not quite! The answer is " +
+            correctDigits.join(", ") +
+            " (thousands, hundreds, tens, ones).";
+    }
+}
+
+function restartGame() {
+    score = 0;
+    questionCount = 0;
+    document.getElementById("score").textContent = score;
+    newQuestion();
+}
+
+document.addEventListener("keydown", function(event) {
+    if (event.key === "Enter") {
+        checkAnswer();
+    }
+});
+
+newQuestion();
+</script>
+
+</body>
+</html>

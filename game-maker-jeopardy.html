@@ -1,0 +1,439 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>The Jeopardy of Game Maker</title>
+<style>
+* { box-sizing: border-box; }
+
+body {
+    margin: 0;
+    padding: 15px;
+    background: #050b35;
+    color: white;
+    font-family: Arial, sans-serif;
+    text-align: center;
+}
+
+header {
+    padding: 18px;
+    background: linear-gradient(#123a91, #07164d);
+    border: 3px solid #e9c94b;
+    border-radius: 12px;
+}
+
+h1 {
+    color: #ffe45c;
+    font-size: clamp(25px, 5vw, 42px);
+    margin: 5px;
+}
+
+.subtitle { color: #bceaff; }
+
+.scoreboard {
+    margin: 15px auto;
+    font-size: 23px;
+    color: #ffe45c;
+    font-weight: bold;
+}
+
+#board {
+    display: grid;
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+    gap: 5px;
+    max-width: 1100px;
+    margin: auto;
+}
+
+.category, .clue {
+    background: #123b91;
+    border: 2px solid #829fff;
+    min-height: 65px;
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    padding: 7px;
+    font-weight: bold;
+}
+
+.category {
+    color: #ffe45c;
+    font-size: clamp(11px, 2vw, 17px);
+    min-height: 90px;
+}
+
+.clue {
+    color: #ffe45c;
+    font-size: clamp(18px, 3vw, 28px);
+    cursor: pointer;
+}
+
+.clue:hover:not(:disabled) {
+    background: #2865d0;
+}
+
+.clue:disabled {
+    color: #7185b7;
+    background: #111a43;
+    cursor: default;
+}
+
+#questionBox {
+    display: none;
+    max-width: 700px;
+    margin: 20px auto;
+    padding: 25px;
+    background: #102e75;
+    border: 3px solid #ffe45c;
+    border-radius: 12px;
+}
+
+#clueText {
+    font-size: clamp(20px, 4vw, 30px);
+    color: #ffe45c;
+    margin: 20px 0;
+    font-weight: bold;
+}
+
+input {
+    padding: 13px;
+    width: 90%;
+    max-width: 450px;
+    font-size: 19px;
+    border-radius: 8px;
+    border: 2px solid #ffe45c;
+}
+
+button {
+    padding: 12px 18px;
+    margin: 8px;
+    border: 2px solid #ffe45c;
+    border-radius: 8px;
+    background: #173e96;
+    color: white;
+    font-size: 17px;
+    font-weight: bold;
+    cursor: pointer;
+}
+
+button:hover { background: #2865d0; }
+button:disabled { opacity: .5; cursor: default; }
+
+#feedback {
+    min-height: 45px;
+    font-size: 19px;
+    margin: 15px;
+    font-weight: bold;
+}
+
+#finalBox {
+    display: none;
+    max-width: 700px;
+    margin: 20px auto;
+    padding: 25px;
+    background: #142d70;
+    border: 3px solid #ffe45c;
+    border-radius: 12px;
+}
+
+footer {
+    margin: 25px;
+    color: #bceaff;
+}
+
+@media(max-width: 550px) {
+    #board { gap: 3px; }
+    .category { min-height: 75px; padding: 3px; }
+    .clue { min-height: 55px; }
+}
+</style>
+</head>
+
+<body>
+
+<header>
+    <h1>THE JEOPARDY OF GAME MAKER!</h1>
+    <div class="subtitle">
+        The Ultimate Noun Knowledge Challenge
+    </div>
+</header>
+
+<div class="scoreboard">
+    ⭐ GAME MAKER SCORE: $<span id="score">0</span>
+</div>
+
+<div id="board"></div>
+
+<div id="questionBox">
+    <h2 id="questionTitle">CATEGORY - 100</h2>
+    <div id="clueText"></div>
+
+    <p>What is your answer?</p>
+
+    <input id="answer" type="text"
+        placeholder="Type your answer here">
+
+    <br>
+
+    <button id="submitButton" onclick="checkAnswer()">
+        Submit Answer
+    </button>
+
+    <button onclick="closeClue()">
+        Return to Board
+    </button>
+
+    <div id="feedback"></div>
+</div>
+
+<div id="finalBox">
+    <h2>🏆 FINAL JEOPARDY!</h2>
+    <p id="finalClue"></p>
+    <input id="finalAnswer" type="text"
+        placeholder="Enter your answer">
+    <br>
+    <button id="finalSubmit" onclick="checkFinal()">
+        Submit Final Answer
+    </button>
+    <div id="finalFeedback"></div>
+</div>
+
+<button onclick="restartGame()">🔄 Restart Game</button>
+
+<footer>
+    One Creator. Many Worlds. Countless Adventures.
+</footer>
+
+<script>
+const categories = [
+    {
+        name: "PERSON",
+        clues: [
+            ["This person teaches students.", "teacher", 100],
+            ["This person treats patients.", "doctor", 200],
+            ["This person creates video games.", "game designer", 300],
+            ["This person helps put out fires.", "firefighter", 400],
+            ["This word names someone who writes books.", "author", 500]
+        ]
+    },
+    {
+        name: "PLACES",
+        clues: [
+            ["Students go here to learn.", "school", 100],
+            ["You can find many books here.", "bookstore", 200],
+            ["People visit this place to see animals.", "zoo", 300],
+            ["This is a place where airplanes arrive and depart.", "airport", 400],
+            ["This place has many streets, buildings, and people.", "city", 500]
+        ]
+    },
+    {
+        name: "ANIMALS",
+        clues: [
+            ["This animal says meow.", "cat", 100],
+            ["This animal barks.", "dog", 200],
+            ["This animal has a long neck.", "giraffe", 300],
+            ["This animal is known as the king of the jungle.", "lion", 400],
+            ["This large sea animal has a blowhole.", "whale", 500]
+        ]
+    },
+    {
+        name: "THINGS",
+        clues: [
+            ["You use this to write on paper.", "pencil", 100],
+            ["You can use this to play video games.", "controller", 200],
+            ["You wear this on your feet.", "shoes", 300],
+            ["You use this machine to type and work.", "computer", 400],
+            ["This object tells you the time.", "clock", 500]
+        ]
+    },
+    {
+        name: "GAME MAKER'S WORLD",
+        clues: [
+            ["This is Game Maker's name.", "game maker", 100],
+            ["This device is used to play video games.", "console", 200],
+            ["This is Game Maker's special arm equipment.", "battle arm", 300],
+            ["This object can be used to travel in Game Maker's world.", "hoverboard", 400],
+            ["This word names the bond between good friends.", "friendship", 500]
+        ]
+    }
+];
+
+let score = 0;
+let used = {};
+let activeClue = null;
+let finalUsed = false;
+
+function buildBoard() {
+    const board = document.getElementById("board");
+    board.innerHTML = "";
+
+    categories.forEach((category, catIndex) => {
+        const heading = document.createElement("div");
+        heading.className = "category";
+        heading.textContent = category.name;
+        board.appendChild(heading);
+    });
+
+    for (let row = 0; row < 5; row++) {
+        categories.forEach((category, catIndex) => {
+            const key = catIndex + "-" + row;
+            const button = document.createElement("button");
+
+            button.className = "clue";
+            button.textContent = used[key] ? "—" :
+                "$" + category.clues[row][2];
+
+            button.disabled = !!used[key];
+
+            button.onclick = () => openClue(catIndex, row);
+
+            board.appendChild(button);
+        });
+    }
+}
+
+function openClue(catIndex, row) {
+    const key = catIndex + "-" + row;
+    if (used[key]) return;
+
+    activeClue = {
+        key: key,
+        category: catIndex,
+        row: row
+    };
+
+    const clue = categories[catIndex].clues[row];
+
+    document.getElementById("questionTitle").textContent =
+        categories[catIndex].name + " - $" + clue[2];
+
+    document.getElementById("clueText").textContent = clue[0];
+
+    document.getElementById("answer").value = "";
+    document.getElementById("feedback").textContent = "";
+    document.getElementById("submitButton").disabled = false;
+
+    document.getElementById("questionBox").style.display = "block";
+    document.getElementById("board").style.display = "none";
+
+    document.getElementById("answer").focus();
+}
+
+function checkAnswer() {
+    if (!activeClue) return;
+
+    const input = document.getElementById("answer").value.trim();
+
+    if (!input) {
+        document.getElementById("feedback").textContent =
+            "Please enter your answer.";
+        return;
+    }
+
+    const clue = categories[activeClue.category]
+        .clues[activeClue.row];
+
+    const correct = input.toLowerCase() === clue[1];
+
+    if (correct) {
+        score += clue[2];
+        document.getElementById("feedback").textContent =
+            "🎉 Correct! You earned $" + clue[2] + "!";
+    } else {
+        score -= clue[2];
+        document.getElementById("feedback").textContent =
+            "Not quite! The correct answer is: " + clue[1] +
+            ". $" + clue[2] + " deducted.";
+    }
+
+    used[activeClue.key] = true;
+
+    updateScore();
+    document.getElementById("submitButton").disabled = true;
+
+    buildBoard();
+}
+
+function closeClue() {
+    document.getElementById("questionBox").style.display = "none";
+    document.getElementById("board").style.display = "grid";
+    activeClue = null;
+
+    if (Object.keys(used).length === 25) {
+        startFinal();
+    }
+}
+
+function updateScore() {
+    document.getElementById("score").textContent = score;
+}
+
+function startFinal() {
+    document.getElementById("board").style.display = "none";
+    document.getElementById("finalBox").style.display = "block";
+    document.getElementById("finalClue").textContent =
+        "This part of speech names a person, place, animal, thing, or idea. What is it?";
+}
+
+function checkFinal() {
+    if (finalUsed) return;
+
+    const answer = document.getElementById("finalAnswer")
+        .value.trim().toLowerCase();
+
+    if (!answer) {
+        document.getElementById("finalFeedback").textContent =
+            "Please enter your answer.";
+        return;
+    }
+
+    finalUsed = true;
+
+    if (answer === "noun" || answer === "a noun") {
+        score += 1000;
+        document.getElementById("finalFeedback").textContent =
+            "🏆 Correct! You earned $1,000!";
+    } else {
+        score -= 1000;
+        document.getElementById("finalFeedback").textContent =
+            "The correct answer is NOUN. Final score adjusted by $1,000.";
+    }
+
+    updateScore();
+    document.getElementById("finalSubmit").disabled = true;
+}
+
+function restartGame() {
+    score = 0;
+    used = {};
+    activeClue = null;
+    finalUsed = false;
+
+    updateScore();
+
+    document.getElementById("questionBox").style.display = "none";
+    document.getElementById("finalBox").style.display = "none";
+    document.getElementById("board").style.display = "grid";
+
+    document.getElementById("finalAnswer").value = "";
+    document.getElementById("finalFeedback").textContent = "";
+    document.getElementById("finalSubmit").disabled = false;
+
+    buildBoard();
+}
+
+document.getElementById("answer").addEventListener("keydown", e => {
+    if (e.key === "Enter") checkAnswer();
+});
+
+document.getElementById("finalAnswer").addEventListener("keydown", e => {
+    if (e.key === "Enter") checkFinal();
+});
+
+buildBoard();
+</script>
+
+</body>
+</html>

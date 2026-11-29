@@ -1,0 +1,212 @@
+```html
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+
+    <title>Game Maker - Subtraction Game</title>
+
+    <style>
+        body {
+            margin: 0;
+            font-family: Arial, sans-serif;
+            text-align: center;
+            background: #073b19;
+            color: white;
+        }
+
+        h1 {
+            margin-top: 30px;
+            font-size: 40px;
+        }
+
+        .game {
+            width: 400px;
+            max-width: 90%;
+            margin: 30px auto;
+            padding: 25px;
+            background: #0b6b2c;
+            border: 4px solid white;
+            border-radius: 20px;
+        }
+
+        #question {
+            font-size: 50px;
+            margin: 30px;
+        }
+
+        input {
+            width: 180px;
+            padding: 12px;
+            font-size: 25px;
+            text-align: center;
+            border-radius: 10px;
+            border: none;
+        }
+
+        button {
+            margin-top: 20px;
+            padding: 12px 25px;
+            font-size: 20px;
+            font-weight: bold;
+            border: none;
+            border-radius: 10px;
+            cursor: pointer;
+        }
+
+        button:hover {
+            transform: scale(1.05);
+        }
+
+        #message {
+            min-height: 30px;
+            margin-top: 20px;
+            font-size: 22px;
+            font-weight: bold;
+        }
+
+        .stats {
+            font-size: 20px;
+            margin: 15px;
+        }
+    </style>
+</head>
+
+<body>
+
+    <h1>🎮 GAME MAKER</h1>
+
+    <div class="game">
+
+        <h2>➖ Subtraction Challenge</h2>
+
+        <div class="stats">
+            Score: <span id="score">0</span>
+        </div>
+
+        <div class="stats">
+            Question: <span id="questionNumber">1</span>
+        </div>
+
+        <div id="question">
+            10 - 5 = ?
+        </div>
+
+        <input
+            type="number"
+            id="answer"
+            placeholder="Answer"
+        >
+
+        <br>
+
+        <button onclick="checkAnswer()">
+            Check Answer
+        </button>
+
+        <button onclick="newGame()">
+            🔄 Restart
+        </button>
+
+        <div id="message"></div>
+
+    </div>
+
+    <script>
+
+        let number1;
+        let number2;
+        let correctAnswer;
+
+        let score = 0;
+        let questionNumber = 1;
+
+        function createQuestion() {
+
+            // Create two random numbers.
+            number1 = Math.floor(Math.random() * 20) + 1;
+            number2 = Math.floor(Math.random() * 20) + 1;
+
+            // Make sure the answer is not negative.
+            if (number2 > number1) {
+                let temporary = number1;
+                number1 = number2;
+                number2 = temporary;
+            }
+
+            correctAnswer = number1 - number2;
+
+            document.getElementById("question").textContent =
+                number1 + " - " + number2 + " = ?";
+
+            document.getElementById("answer").value = "";
+
+            document.getElementById("answer").focus();
+        }
+
+        function checkAnswer() {
+
+            let playerAnswer =
+                Number(document.getElementById("answer").value);
+
+            let message =
+                document.getElementById("message");
+
+            if (document.getElementById("answer").value === "") {
+
+                message.textContent =
+                    "Please enter an answer.";
+
+                return;
+            }
+
+            if (playerAnswer === correctAnswer) {
+
+                score++;
+
+                message.textContent =
+                    "✅ Correct! Great job!";
+
+                document.getElementById("score").textContent =
+                    score;
+
+                questionNumber++;
+
+                document.getElementById("questionNumber").textContent =
+                    questionNumber;
+
+                setTimeout(createQuestion, 700);
+
+            } else {
+
+                message.textContent =
+                    "❌ Not quite. Try again!";
+            }
+        }
+
+        function newGame() {
+
+            score = 0;
+            questionNumber = 1;
+
+            document.getElementById("score").textContent =
+                score;
+
+            document.getElementById("questionNumber").textContent =
+                questionNumber;
+
+            document.getElementById("message").textContent =
+                "";
+
+            createQuestion();
+        }
+
+        // Start the game.
+        createQuestion();
+
+    </script>
+
+</body>
+</html>
+```

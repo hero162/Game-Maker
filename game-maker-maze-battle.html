@@ -1,0 +1,779 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Game Maker - Maze Battle</title>
+
+<style>
+    * {
+        box-sizing: border-box;
+    }
+
+    body {
+        margin: 0;
+        background: #07110b;
+        color: white;
+        font-family: Arial, sans-serif;
+        text-align: center;
+    }
+
+    h1 {
+        margin: 15px 0 5px;
+        color: #55ff66;
+        text-shadow: 0 0 10px #00ff44;
+    }
+
+    #gameInfo {
+        display: flex;
+        justify-content: center;
+        gap: 25px;
+        flex-wrap: wrap;
+        margin: 10px;
+        font-size: 18px;
+        font-weight: bold;
+    }
+
+    #gameCanvas {
+        display: block;
+        margin: 10px auto;
+        border: 4px solid #55ff66;
+        background: #111;
+        max-width: 95vw;
+        height: auto;
+        box-shadow: 0 0 25px #00ff44;
+    }
+
+    button {
+        margin: 8px;
+        padding: 10px 20px;
+        font-size: 16px;
+        font-weight: bold;
+        border: 2px solid #55ff66;
+        border-radius: 8px;
+        background: #102c18;
+        color: white;
+        cursor: pointer;
+    }
+
+    button:hover {
+        background: #1c5428;
+    }
+
+    #message {
+        min-height: 28px;
+        font-size: 19px;
+        color: #ffff66;
+        font-weight: bold;
+    }
+
+    .controls {
+        margin: 10px auto 20px;
+        padding: 12px;
+        width: fit-content;
+        max-width: 95%;
+        border: 2px solid #294d32;
+        border-radius: 10px;
+        background: #0b1c10;
+    }
+</style>
+</head>
+
+<body>
+
+<h1>🎮 Game Maker: Maze Battle</h1>
+
+<div id="gameInfo">
+    <span>❤️ Health: <span id="health">100</span></span>
+    <span>🔋 Energy: <span id="energy">100</span></span>
+    <span>⭐ Score: <span id="score">0</span></span>
+    <span>👾 Enemies: <span id="enemyCount">0</span></span>
+</div>
+
+<canvas id="gameCanvas" width="840" height="600"></canvas>
+
+<div id="message">Find the key and reach the exit!</div>
+
+<button onclick="restartGame()">🔄 Restart Game</button>
+
+<div class="controls">
+    <b>Controls:</b><br>
+    W A S D / Arrow Keys = Move<br>
+    SPACE = Battle Arm Attack<br>
+    R = Restart
+</div>
+
+<script>
+const canvas = document.getElementById("gameCanvas");
+const ctx = canvas.getContext("2d");
+
+const TILE = 40;
+
+/*
+    # = Wall
+    . = Floor
+    P = Player
+    E = Enemy
+    K = Key
+    X = Exit
+*/
+
+const mazeMap = [
+    "#####################",
+    "#P....#.......#....X#",
+    "#.##..#.#####.#.###.#",
+    "#....##.....#.#.....#",
+    "###.#####.#.#.#####.#",
+    "#...#.....#.#.......#",
+    "#.#.#.#####.#######.#",
+    "#.#.#.......#.......#",
+    "#.#.#######.#.#####.#",
+    "#.#.....E...#.....#.#",
+    "#.#####.#########.#.#",
+    "#.....#.....E.....#.#",
+    "#.###.#####.#####.#.#",
+    "#K....#...E.......#.#",
+    "#####################"
+];
+
+const rows = mazeMap.length;
+const cols = mazeMap[0].length;
+
+const player = {
+    x: 1.5 * TILE,
+    y: 1.5 * TILE,
+    radius: 14,
+    speed: 3.2,
+    health: 100,
+    energy: 100,
+    attackCooldown: 0,
+    invincible: 0,
+    directionX: 1,
+    directionY: 0
+};
+
+let enemies = [];
+let keyCollected = false;
+let gameOver = false;
+let victory = false;
+let score = 0;
+
+const keys = {};
+
+document.addEventListener("keydown", function(e) {
+    keys[e.key.toLowerCase()] = true;
+
+    if (
+        e.key === "ArrowUp" ||
+        e.key === "ArrowDown" ||
+        e.key === "ArrowLeft" ||
+        e.key === "ArrowRight" ||
+        e.key === " "
+    ) {
+        e.preventDefault();
+    }
+
+    if (e.key.toLowerCase() === "r") {
+        restartGame();
+    }
+});
+
+document.addEventListener("keyup", function(e) {
+    keys[e.key.toLowerCase()] = false;
+});
+
+function isWallAtPixel(x, y) {
+    const col = Math.floor(x / TILE);
+    const row = Math.floor(y / TILE);
+
+    if (
+        row < 0 ||
+        row >= rows ||
+        col < 0 ||
+        col >= cols
+    ) {
+        return true;
+    }
+
+    return mazeMap[row][col] === "#";
+}
+
+function canMove(x, y, radius) {
+    return (
+        !isWallAtPixel(x - radius, y - radius) &&
+        !isWallAtPixel(x + radius, y - radius) &&
+        !isWallAtPixel(x - radius, y + radius) &&
+        !isWallAtPixel(x + radius, y + radius)
+    );
+}
+
+function movePlayer(dx, dy) {
+    if (gameOver || victory) return;
+
+    if (dx !== 0 || dy !== 0) {
+        player.directionX = dx;
+        player.directionY = dy;
+    }
+
+    let newX = player.x + dx * player.speed;
+
+    if (canMove(newX, player.y, player.radius)) {
+        player.x = newX;
+    }
+
+    let newY = player.y + dy * player.speed;
+
+    if (canMove(player.x, newY, player.radius)) {
+        player.y = newY;
+    }
+}
+
+function updatePlayer() {
+    let dx = 0;
+    let dy = 0;
+
+    if (keys["w"] || keys["arrowup"]) dy -= 1;
+    if (keys["s"] || keys["arrowdown"]) dy += 1;
+    if (keys["a"] || keys["arrowleft"]) dx -= 1;
+    if (keys["d"] || keys["arrowright"]) dx += 1;
+
+    if (dx !== 0 && dy !== 0) {
+        dx *= 0.707;
+        dy *= 0.707;
+    }
+
+    movePlayer(dx, dy);
+
+    if (player.attackCooldown > 0) {
+        player.attackCooldown--;
+    }
+
+    if (player.invincible > 0) {
+        player.invincible--;
+    }
+
+    if (player.energy < 100) {
+        player.energy += 0.15;
+    }
+
+    if (keys[" "]) {
+        attack();
+    }
+
+    checkKey();
+    checkExit();
+}
+
+function attack() {
+    if (
+        player.attackCooldown > 0 ||
+        player.energy < 15 ||
+        gameOver ||
+        victory
+    ) {
+        return;
+    }
+
+    player.energy -= 15;
+    player.attackCooldown = 20;
+
+    const attackDistance = 55;
+
+    const attackX =
+        player.x + player.directionX * attackDistance;
+
+    const attackY =
+        player.y + player.directionY * attackDistance;
+
+    enemies.forEach(enemy => {
+        if (enemy.defeated) return;
+
+        const distance = Math.hypot(
+            enemy.x - attackX,
+            enemy.y - attackY
+        );
+
+        if (distance < 35) {
+            enemy.health--;
+
+            if (enemy.health <= 0) {
+                enemy.defeated = true;
+                score += 100;
+            } else {
+                enemy.hitFlash = 8;
+            }
+        }
+    });
+
+    enemies = enemies.filter(enemy => !enemy.defeated);
+}
+
+function updateEnemies() {
+    enemies.forEach(enemy => {
+        if (enemy.defeated) return;
+
+        if (enemy.hitFlash > 0) {
+            enemy.hitFlash--;
+        }
+
+        const dx = player.x - enemy.x;
+        const dy = player.y - enemy.y;
+        const distance = Math.hypot(dx, dy);
+
+        if (distance < 230 && distance > 1) {
+            const moveX = (dx / distance) * enemy.speed;
+            const moveY = (dy / distance) * enemy.speed;
+
+            let newX = enemy.x + moveX;
+
+            if (canMove(newX, enemy.y, enemy.radius)) {
+                enemy.x = newX;
+            }
+
+            let newY = enemy.y + moveY;
+
+            if (canMove(enemy.x, newY, enemy.radius)) {
+                enemy.y = newY;
+            }
+        } else {
+            enemy.wanderTimer--;
+
+            if (enemy.wanderTimer <= 0) {
+                enemy.direction =
+                    Math.floor(Math.random() * 4);
+
+                enemy.wanderTimer =
+                    40 + Math.floor(Math.random() * 80);
+            }
+
+            let wx = 0;
+            let wy = 0;
+
+            if (enemy.direction === 0) wx = 1;
+            if (enemy.direction === 1) wx = -1;
+            if (enemy.direction === 2) wy = 1;
+            if (enemy.direction === 3) wy = -1;
+
+            const newX = enemy.x + wx * enemy.speed * 0.6;
+            const newY = enemy.y + wy * enemy.speed * 0.6;
+
+            if (canMove(newX, enemy.y, enemy.radius)) {
+                enemy.x = newX;
+            }
+
+            if (canMove(enemy.x, newY, enemy.radius)) {
+                enemy.y = newY;
+            }
+        }
+
+        if (distance < 32 && player.invincible <= 0) {
+            player.health -= 10;
+            player.invincible = 45;
+
+            if (player.health <= 0) {
+                player.health = 0;
+                gameOver = true;
+                document.getElementById("message").textContent =
+                    "Game Over! Press R or Restart to try again.";
+            }
+        }
+    });
+}
+
+function checkKey() {
+    if (keyCollected) return;
+
+    const keyX = 1.5 * TILE;
+    const keyY = 13.5 * TILE;
+
+    const distance = Math.hypot(
+        player.x - keyX,
+        player.y - keyY
+    );
+
+    if (distance < 25) {
+        keyCollected = true;
+        score += 50;
+
+        document.getElementById("message").textContent =
+            "Key collected! Now reach the green exit!";
+    }
+}
+
+function checkExit() {
+    const exitX = 19.5 * TILE;
+    const exitY = 1.5 * TILE;
+
+    const distance = Math.hypot(
+        player.x - exitX,
+        player.y - exitY
+    );
+
+    if (distance < 25 && keyCollected) {
+        victory = true;
+
+        document.getElementById("message").textContent =
+            "🏆 Victory! Game Maker escaped the maze!";
+    }
+}
+
+function drawMaze() {
+    for (let row = 0; row < rows; row++) {
+        for (let col = 0; col < cols; col++) {
+            const tile = mazeMap[row][col];
+
+            const x = col * TILE;
+            const y = row * TILE;
+
+            if (tile === "#") {
+                ctx.fillStyle = "#173d24";
+                ctx.fillRect(x, y, TILE, TILE);
+
+                ctx.strokeStyle = "#28633a";
+                ctx.strokeRect(x, y, TILE, TILE);
+            } else {
+                ctx.fillStyle = "#07140b";
+                ctx.fillRect(x, y, TILE, TILE);
+
+                ctx.strokeStyle = "#102619";
+                ctx.strokeRect(x, y, TILE, TILE);
+            }
+
+            if (tile === "K" && !keyCollected) {
+                ctx.fillStyle = "#ffd633";
+                ctx.beginPath();
+                ctx.arc(
+                    x + TILE / 2,
+                    y + TILE / 2,
+                    9,
+                    0,
+                    Math.PI * 2
+                );
+                ctx.fill();
+
+                ctx.fillStyle = "#fff4a3";
+                ctx.fillRect(
+                    x + 18,
+                    y + 18,
+                    15,
+                    4
+                );
+            }
+
+            if (tile === "X") {
+                ctx.fillStyle =
+                    keyCollected ? "#00ff66" : "#285d39";
+
+                ctx.fillRect(
+                    x + 7,
+                    y + 7,
+                    TILE - 14,
+                    TILE - 14
+                );
+
+                ctx.fillStyle = "white";
+                ctx.font = "bold 18px Arial";
+                ctx.fillText(
+                    "EXIT",
+                    x + 4,
+                    y + 24
+                );
+            }
+        }
+    }
+}
+
+function drawPlayer() {
+    if (
+        player.invincible > 0 &&
+        Math.floor(player.invincible / 5) % 2 === 0
+    ) {
+        return;
+    }
+
+    ctx.save();
+
+    ctx.translate(player.x, player.y);
+
+    // Direction marker
+    ctx.strokeStyle = "#ffffff";
+    ctx.lineWidth = 5;
+    ctx.beginPath();
+    ctx.moveTo(0, 0);
+    ctx.lineTo(
+        player.directionX * 20,
+        player.directionY * 20
+    );
+    ctx.stroke();
+
+    // Body
+    ctx.fillStyle = "#168cff";
+    ctx.fillRect(-12, -5, 24, 23);
+
+    // Head
+    ctx.fillStyle = "#f1c7a5";
+    ctx.beginPath();
+    ctx.arc(0, -13, 10, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Hair
+    ctx.fillStyle = "#222";
+    ctx.beginPath();
+    ctx.arc(
+        0,
+        -18,
+        10,
+        Math.PI,
+        Math.PI * 2
+    );
+    ctx.fill();
+
+    // Battle Arm
+    ctx.fillStyle = "#e6e6e6";
+    ctx.fillRect(9, -3, 11, 20);
+
+    ctx.fillStyle = "#e11d2e";
+    ctx.fillRect(12, 1, 7, 12);
+
+    // Legs
+    ctx.fillStyle = "#b99b65";
+    ctx.fillRect(-10, 17, 8, 12);
+    ctx.fillRect(2, 17, 8, 12);
+
+    ctx.restore();
+
+    // Attack effect
+    if (player.attackCooldown > 12) {
+        ctx.strokeStyle = "#55ff66";
+        ctx.lineWidth = 6;
+
+        ctx.beginPath();
+
+        const startX =
+            player.x + player.directionX * 18;
+
+        const startY =
+            player.y + player.directionY * 18;
+
+        const endX =
+            player.x + player.directionX * 65;
+
+        const endY =
+            player.y + player.directionY * 65;
+
+        ctx.moveTo(startX, startY);
+        ctx.lineTo(endX, endY);
+        ctx.stroke();
+    }
+}
+
+function drawEnemies() {
+    enemies.forEach(enemy => {
+        if (enemy.defeated) return;
+
+        ctx.save();
+
+        ctx.translate(enemy.x, enemy.y);
+
+        ctx.fillStyle =
+            enemy.hitFlash > 0 ? "#ffffff" : "#9b36ff";
+
+        ctx.beginPath();
+        ctx.arc(
+            0,
+            0,
+            enemy.radius,
+            0,
+            Math.PI * 2
+        );
+        ctx.fill();
+
+        ctx.fillStyle = "#111";
+
+        ctx.beginPath();
+        ctx.arc(-6, -4, 3, 0, Math.PI * 2);
+        ctx.arc(6, -4, 3, 0, Math.PI * 2);
+        ctx.fill();
+
+        ctx.fillStyle = "#ff5555";
+        ctx.fillRect(-15, -25, 30, 4);
+
+        ctx.fillStyle = "#55ff66";
+        ctx.fillRect(
+            -15,
+            -25,
+            30 * (enemy.health / 3),
+            4
+        );
+
+        ctx.restore();
+    });
+}
+
+function drawHUD() {
+    ctx.fillStyle = "rgba(0,0,0,0.55)";
+    ctx.fillRect(10, 10, 230, 72);
+
+    ctx.fillStyle = "#ffffff";
+    ctx.font = "bold 16px Arial";
+
+    ctx.fillText(
+        "BATTLE ARM",
+        20,
+        32
+    );
+
+    ctx.fillStyle = "#55ff66";
+    ctx.fillRect(
+        20,
+        42,
+        200 * (player.energy / 100),
+        12
+    );
+
+    ctx.strokeStyle = "#ffffff";
+    ctx.strokeRect(20, 42, 200, 12);
+
+    ctx.fillStyle = "#ffffff";
+    ctx.fillText(
+        "SPACE = ATTACK",
+        20,
+        73
+    );
+}
+
+function drawGameOver() {
+    if (!gameOver && !victory) return;
+
+    ctx.fillStyle = "rgba(0,0,0,0.72)";
+    ctx.fillRect(
+        0,
+        0,
+        canvas.width,
+        canvas.height
+    );
+
+    ctx.textAlign = "center";
+
+    ctx.fillStyle =
+        victory ? "#55ff66" : "#ff5555";
+
+    ctx.font = "bold 46px Arial";
+
+    ctx.fillText(
+        victory ? "VICTORY!" : "GAME OVER",
+        canvas.width / 2,
+        canvas.height / 2 - 20
+    );
+
+    ctx.fillStyle = "#ffffff";
+    ctx.font = "bold 22px Arial";
+
+    ctx.fillText(
+        victory
+            ? "Game Maker escaped the maze!"
+            : "Game Maker needs another try!",
+        canvas.width / 2,
+        canvas.height / 2 + 25
+    );
+
+    ctx.font = "18px Arial";
+
+    ctx.fillText(
+        "Press R to restart",
+        canvas.width / 2,
+        canvas.height / 2 + 65
+    );
+
+    ctx.textAlign = "left";
+}
+
+function updateInfo() {
+    document.getElementById("health").textContent =
+        Math.max(0, Math.floor(player.health));
+
+    document.getElementById("energy").textContent =
+        Math.floor(player.energy);
+
+    document.getElementById("score").textContent =
+        score;
+
+    document.getElementById("enemyCount").textContent =
+        enemies.length;
+}
+
+function draw() {
+    ctx.clearRect(
+        0,
+        0,
+        canvas.width,
+        canvas.height
+    );
+
+    drawMaze();
+    drawEnemies();
+    drawPlayer();
+    drawHUD();
+    drawGameOver();
+}
+
+function gameLoop() {
+    updatePlayer();
+    updateEnemies();
+    updateInfo();
+    draw();
+
+    requestAnimationFrame(gameLoop);
+}
+
+function createEnemies() {
+    enemies = [];
+
+    for (let row = 0; row < rows; row++) {
+        for (let col = 0; col < cols; col++) {
+            if (mazeMap[row][col] === "E") {
+                enemies.push({
+                    x: col * TILE + TILE / 2,
+                    y: row * TILE + TILE / 2,
+                    radius: 13,
+                    speed: 1.25,
+                    health: 3,
+                    hitFlash: 0,
+                    direction: Math.floor(Math.random() * 4),
+                    wanderTimer: 60
+                });
+            }
+        }
+    }
+}
+
+function restartGame() {
+    player.x = 1.5 * TILE;
+    player.y = 1.5 * TILE;
+
+    player.health = 100;
+    player.energy = 100;
+    player.attackCooldown = 0;
+    player.invincible = 0;
+
+    player.directionX = 1;
+    player.directionY = 0;
+
+    keyCollected = false;
+    gameOver = false;
+    victory = false;
+    score = 0;
+
+    createEnemies();
+
+    document.getElementById("message").textContent =
+        "Find the key and reach the exit!";
+}
+
+createEnemies();
+gameLoop();
+
+</script>
+
+</body>
+</html>

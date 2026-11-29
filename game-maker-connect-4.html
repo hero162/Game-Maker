@@ -1,0 +1,617 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Game Maker Connect 4</title>
+
+<style>
+    * {
+        box-sizing: border-box;
+    }
+
+    body {
+        margin: 0;
+        min-height: 100vh;
+        font-family: Arial, sans-serif;
+        background: linear-gradient(135deg, #07152b, #123b70);
+        color: white;
+        display: flex;
+        justify-content: center;
+        align-items: center;
+    }
+
+    .game-container {
+        width: min(95vw, 720px);
+        text-align: center;
+    }
+
+    h1 {
+        margin: 0 0 8px;
+        font-size: clamp(28px, 6vw, 48px);
+    }
+
+    .subtitle {
+        margin-bottom: 15px;
+        color: #aee7ff;
+    }
+
+    .status {
+        background: rgba(0, 0, 0, 0.65);
+        border: 2px solid white;
+        border-radius: 12px;
+        padding: 12px;
+        margin-bottom: 15px;
+        font-size: 20px;
+        font-weight: bold;
+    }
+
+    .board {
+        background: #0755ad;
+        border: 6px solid #06356d;
+        border-radius: 18px;
+        padding: 10px;
+        display: grid;
+        grid-template-columns: repeat(7, 1fr);
+        gap: 8px;
+        box-shadow: 0 10px 30px rgba(0,0,0,0.4);
+    }
+
+    .cell {
+        aspect-ratio: 1;
+        background: #062c59;
+        border-radius: 50%;
+        cursor: pointer;
+        box-shadow:
+            inset 0 5px 8px rgba(0,0,0,0.5);
+        transition: transform 0.12s;
+    }
+
+    .cell:hover {
+        transform: scale(0.94);
+    }
+
+    .cell.red {
+        background: #ef3f4f;
+        box-shadow:
+            inset 0 5px 8px rgba(255,255,255,0.25),
+            0 0 10px rgba(239,63,79,0.5);
+    }
+
+    .cell.yellow {
+        background: #ffd447;
+        box-shadow:
+            inset 0 5px 8px rgba(255,255,255,0.3),
+            0 0 10px rgba(255,212,71,0.5);
+    }
+
+    .cell.winner {
+        animation: winnerPulse 0.6s infinite alternate;
+    }
+
+    @keyframes winnerPulse {
+        from {
+            transform: scale(1);
+        }
+        to {
+            transform: scale(0.82);
+        }
+    }
+
+    .controls {
+        margin-top: 18px;
+        display: flex;
+        justify-content: center;
+        gap: 10px;
+        flex-wrap: wrap;
+    }
+
+    button {
+        border: none;
+        border-radius: 10px;
+        padding: 12px 22px;
+        font-size: 17px;
+        font-weight: bold;
+        cursor: pointer;
+    }
+
+    #restart {
+        background: #55e66c;
+        color: #06200b;
+    }
+
+    #restart:hover {
+        background: #7cff8d;
+    }
+
+    #resetScore {
+        background: #ffffff;
+        color: #111;
+    }
+
+    #resetScore:hover {
+        background: #dddddd;
+    }
+
+    .score {
+        margin-top: 15px;
+        display: flex;
+        justify-content: center;
+        gap: 30px;
+        font-weight: bold;
+    }
+
+    .red-text {
+        color: #ff6a76;
+    }
+
+    .yellow-text {
+        color: #ffe16a;
+    }
+
+    .instructions {
+        margin-top: 12px;
+        font-size: 14px;
+        color: #d5e8ff;
+    }
+</style>
+</head>
+
+<body>
+
+<div class="game-container">
+
+    <h1>🎮 Game Maker Connect 4</h1>
+
+    <div class="subtitle">
+        Drop four pieces in a row to win!
+    </div>
+
+    <div class="status" id="status">
+        🔴 Red Player's Turn
+    </div>
+
+    <div class="board" id="board"></div>
+
+    <div class="score">
+        <span class="red-text">
+            🔴 Red: <span id="redScore">0</span>
+        </span>
+
+        <span class="yellow-text">
+            🟡 Yellow: <span id="yellowScore">0</span>
+        </span>
+    </div>
+
+    <div class="controls">
+        <button id="restart" onclick="restartGame()">
+            🔄 Restart Game
+        </button>
+
+        <button id="resetScore" onclick="resetScores()">
+            Reset Scores
+        </button>
+    </div>
+
+    <div class="instructions">
+        Click any column to drop your piece.
+    </div>
+
+</div>
+
+<script>
+"use strict";
+
+/* ==========================================
+   CONNECT 4 SETTINGS
+========================================== */
+
+const ROWS = 6;
+const COLS = 7;
+
+let board = [];
+
+let currentPlayer = 1;
+
+let gameOver = false;
+
+let redScore = 0;
+let yellowScore = 0;
+
+
+/* ==========================================
+   CREATE BOARD
+========================================== */
+
+function createEmptyBoard() {
+
+    board = [];
+
+    for (let row = 0; row < ROWS; row++) {
+
+        board[row] = [];
+
+        for (let col = 0; col < COLS; col++) {
+
+            board[row][col] = 0;
+
+        }
+    }
+}
+
+
+/* ==========================================
+   DRAW BOARD
+========================================== */
+
+function drawBoard() {
+
+    const boardElement =
+        document.getElementById("board");
+
+    boardElement.innerHTML = "";
+
+    for (let row = 0; row < ROWS; row++) {
+
+        for (let col = 0; col < COLS; col++) {
+
+            const cell =
+                document.createElement("div");
+
+            cell.className = "cell";
+
+            if (board[row][col] === 1) {
+                cell.classList.add("red");
+            }
+
+            if (board[row][col] === 2) {
+                cell.classList.add("yellow");
+            }
+
+            cell.dataset.column = col;
+
+            cell.addEventListener(
+                "click",
+                function() {
+                    dropPiece(col);
+                }
+            );
+
+            boardElement.appendChild(cell);
+        }
+    }
+}
+
+
+/* ==========================================
+   DROP PIECE
+========================================== */
+
+function dropPiece(col) {
+
+    if (gameOver) {
+        return;
+    }
+
+    /*
+       Find the lowest empty position.
+    */
+
+    let rowFound = -1;
+
+    for (
+        let row = ROWS - 1;
+        row >= 0;
+        row--
+    ) {
+
+        if (board[row][col] === 0) {
+
+            rowFound = row;
+            break;
+
+        }
+    }
+
+    /*
+       Column is full.
+    */
+
+    if (rowFound === -1) {
+
+        document.getElementById("status")
+            .textContent =
+            "⚠️ That column is full!";
+
+        return;
+    }
+
+    /*
+       Put the current player's piece
+       into the board.
+    */
+
+    board[rowFound][col] = currentPlayer;
+
+    drawBoard();
+
+    /*
+       Check for a winner.
+    */
+
+    const winningCells =
+        findWinningCells(
+            rowFound,
+            col,
+            currentPlayer
+        );
+
+    if (winningCells.length >= 4) {
+
+        gameOver = true;
+
+        highlightWinningCells(
+            winningCells
+        );
+
+        if (currentPlayer === 1) {
+
+            redScore++;
+
+            document.getElementById("redScore")
+                .textContent = redScore;
+
+            document.getElementById("status")
+                .textContent =
+                "🏆 Red Player Wins!";
+
+        } else {
+
+            yellowScore++;
+
+            document.getElementById("yellowScore")
+                .textContent = yellowScore;
+
+            document.getElementById("status")
+                .textContent =
+                "🏆 Yellow Player Wins!";
+
+        }
+
+        return;
+    }
+
+    /*
+       Check for a draw.
+    */
+
+    if (isBoardFull()) {
+
+        gameOver = true;
+
+        document.getElementById("status")
+            .textContent =
+            "🤝 Draw! The board is full.";
+
+        return;
+    }
+
+    /*
+       Switch players.
+    */
+
+    currentPlayer =
+        currentPlayer === 1 ? 2 : 1;
+
+    updateStatus();
+}
+
+
+/* ==========================================
+   FIND WINNING CELLS
+========================================== */
+
+function findWinningCells(
+    row,
+    col,
+    player
+) {
+
+    let bestLine = [];
+
+    /*
+       Four directions:
+
+       horizontal
+       vertical
+       diagonal down-right
+       diagonal down-left
+    */
+
+    const directions = [
+        [0, 1],
+        [1, 0],
+        [1, 1],
+        [1, -1]
+    ];
+
+    for (const direction of directions) {
+
+        const dr = direction[0];
+        const dc = direction[1];
+
+        let line = [
+            [row, col]
+        ];
+
+        /*
+           Search forward.
+        */
+
+        let r = row + dr;
+        let c = col + dc;
+
+        while (
+            r >= 0 &&
+            r < ROWS &&
+            c >= 0 &&
+            c < COLS &&
+            board[r][c] === player
+        ) {
+
+            line.push([r, c]);
+
+            r += dr;
+            c += dc;
+        }
+
+        /*
+           Search backward.
+        */
+
+        r = row - dr;
+        c = col - dc;
+
+        while (
+            r >= 0 &&
+            r < ROWS &&
+            c >= 0 &&
+            c < COLS &&
+            board[r][c] === player
+        ) {
+
+            line.unshift([r, c]);
+
+            r -= dr;
+            c -= dc;
+        }
+
+        if (line.length > bestLine.length) {
+
+            bestLine = line;
+
+        }
+    }
+
+    return bestLine;
+}
+
+
+/* ==========================================
+   HIGHLIGHT WINNER
+========================================== */
+
+function highlightWinningCells(cells) {
+
+    const boardElement =
+        document.getElementById("board");
+
+    const allCells =
+        boardElement.children;
+
+    for (const position of cells) {
+
+        const row = position[0];
+        const col = position[1];
+
+        const index =
+            row * COLS + col;
+
+        allCells[index]
+            .classList.add("winner");
+    }
+}
+
+
+/* ==========================================
+   CHECK FULL BOARD
+========================================== */
+
+function isBoardFull() {
+
+    for (let col = 0; col < COLS; col++) {
+
+        if (board[0][col] === 0) {
+            return false;
+        }
+
+    }
+
+    return true;
+}
+
+
+/* ==========================================
+   STATUS
+========================================== */
+
+function updateStatus() {
+
+    const status =
+        document.getElementById("status");
+
+    if (currentPlayer === 1) {
+
+        status.textContent =
+            "🔴 Red Player's Turn";
+
+    } else {
+
+        status.textContent =
+            "🟡 Yellow Player's Turn";
+
+    }
+}
+
+
+/* ==========================================
+   RESTART GAME
+========================================== */
+
+function restartGame() {
+
+    createEmptyBoard();
+
+    currentPlayer = 1;
+
+    gameOver = false;
+
+    updateStatus();
+
+    drawBoard();
+}
+
+
+/* ==========================================
+   RESET SCORES
+========================================== */
+
+function resetScores() {
+
+    redScore = 0;
+    yellowScore = 0;
+
+    document.getElementById("redScore")
+        .textContent = "0";
+
+    document.getElementById("yellowScore")
+        .textContent = "0";
+
+    restartGame();
+}
+
+
+/* ==========================================
+   START
+========================================== */
+
+createEmptyBoard();
+
+drawBoard();
+
+updateStatus();
+
+</script>
+
+</body>
+</html>

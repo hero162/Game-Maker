@@ -1,0 +1,325 @@
+```html
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Game Maker - Money Subtraction</title>
+
+<style>
+    body {
+        margin: 0;
+        padding: 20px;
+        font-family: Arial, sans-serif;
+        text-align: center;
+        background: linear-gradient(135deg, #063b1b, #12843a);
+        color: white;
+    }
+
+    h1 {
+        font-size: 36px;
+        text-shadow: 2px 2px #002b10;
+    }
+
+    .game {
+        max-width: 500px;
+        margin: 20px auto;
+        padding: 25px;
+        background: #075b29;
+        border: 4px solid white;
+        border-radius: 20px;
+    }
+
+    .money {
+        display: flex;
+        flex-wrap: wrap;
+        justify-content: center;
+        gap: 12px;
+        margin: 25px 0;
+    }
+
+    .coin {
+        width: 90px;
+        height: 90px;
+        border-radius: 50%;
+        display: flex;
+        flex-direction: column;
+        justify-content: center;
+        align-items: center;
+        background: #f8d66d;
+        border: 5px solid #c99a28;
+        color: #382700;
+        font-weight: bold;
+        box-sizing: border-box;
+    }
+
+    .bill {
+        width: 125px;
+        min-height: 65px;
+        padding: 5px;
+        box-sizing: border-box;
+        border: 4px solid #a5e6a9;
+        border-radius: 8px;
+        background: #c5f5c7;
+        color: #075b29;
+        display: flex;
+        flex-direction: column;
+        justify-content: center;
+        font-size: 22px;
+        font-weight: bold;
+    }
+
+    #question {
+        font-size: 22px;
+        font-weight: bold;
+        line-height: 1.5;
+    }
+
+    input {
+        width: 180px;
+        padding: 12px;
+        margin: 12px;
+        border-radius: 8px;
+        border: 2px solid #ddd;
+        font-size: 22px;
+        text-align: center;
+    }
+
+    button {
+        padding: 12px 20px;
+        margin: 8px 4px;
+        border: none;
+        border-radius: 9px;
+        font-size: 17px;
+        font-weight: bold;
+        cursor: pointer;
+    }
+
+    .check {
+        background: #ffe43b;
+    }
+
+    .restart {
+        background: white;
+        color: #075b29;
+    }
+
+    #message {
+        min-height: 35px;
+        font-size: 19px;
+        font-weight: bold;
+    }
+
+    .stats {
+        font-size: 20px;
+        margin: 12px;
+    }
+</style>
+</head>
+
+<body>
+
+<h1>🎮 GAME MAKER</h1>
+
+<div class="game">
+    <h2>💵 Money Subtraction Challenge</h2>
+
+    <div class="stats">
+        Score: <span id="score">0</span>
+    </div>
+
+    <div class="stats">
+        Question: <span id="number">1</span> / 10
+    </div>
+
+    <p id="question">How much money is left?</p>
+
+    <div id="money" class="money"></div>
+
+    <label for="answer">Money left in dollars:</label><br>
+
+    <input
+        id="answer"
+        type="number"
+        min="0"
+        step="0.01"
+        placeholder="e.g. 0.75"
+    >
+
+    <br>
+
+    <button class="check" onclick="checkAnswer()">
+        Check Answer
+    </button>
+
+    <button class="restart" onclick="startGame()">
+        🔄 Restart
+    </button>
+
+    <p id="message" aria-live="polite"></p>
+</div>
+
+<script>
+const moneyItems = [
+    { name: "Penny", cents: 1, symbol: "1¢", type: "coin" },
+    { name: "Nickel", cents: 5, symbol: "5¢", type: "coin" },
+    { name: "Dime", cents: 10, symbol: "10¢", type: "coin" },
+    { name: "Quarter", cents: 25, symbol: "25¢", type: "coin" },
+    { name: "One-dollar bill", cents: 100, symbol: "$1", type: "bill" },
+    { name: "Five-dollar bill", cents: 500, symbol: "$5", type: "bill" }
+];
+
+let startingCents = 0;
+let spentCents = 0;
+let correctCents = 0;
+let score = 0;
+let questionNumber = 1;
+let answered = false;
+
+function createMoneyDisplay(container, cents) {
+    container.innerHTML = "";
+
+    // Show the amount as bills and coins.
+    const denominations = [
+        ...moneyItems
+    ].sort((a, b) => b.cents - a.cents);
+
+    let remaining = cents;
+
+    denominations.forEach(item => {
+        const count = Math.floor(remaining / item.cents);
+
+        for (let i = 0; i < count; i++) {
+            const display = document.createElement("div");
+            display.className =
+                item.type === "coin" ? "coin" : "bill";
+
+            display.innerHTML =
+                "<strong>" + item.symbol + "</strong>" +
+                "<small>" + item.name + "</small>";
+
+            container.appendChild(display);
+            remaining -= item.cents;
+        }
+    });
+}
+
+function makeQuestion() {
+    answered = false;
+
+    // Choose an amount to start with.
+    const startingAmounts = [
+        100, 125, 150, 200, 225, 300,
+        400, 500, 525, 600, 700, 1000
+    ];
+
+    startingCents = startingAmounts[
+        Math.floor(Math.random() * startingAmounts.length)
+    ];
+
+    // Choose an amount to spend that is less than the starting amount.
+    const possibleSpending = [
+        1, 5, 10, 25, 50, 75, 100, 125,
+        150, 200, 250, 300, 400, 500
+    ].filter(amount => amount < startingCents);
+
+    spentCents = possibleSpending[
+        Math.floor(Math.random() * possibleSpending.length)
+    ];
+
+    correctCents = startingCents - spentCents;
+
+    createMoneyDisplay(
+        document.getElementById("money"),
+        startingCents
+    );
+
+    document.getElementById("question").textContent =
+        "You have " + formatMoney(startingCents) +
+        ". You spend " + formatMoney(spentCents) +
+        ". How much money is left?";
+
+    document.getElementById("answer").value = "";
+    document.getElementById("message").textContent =
+        "Subtract the amount you spend!";
+    document.getElementById("answer").focus();
+}
+
+function formatMoney(cents) {
+    return "$" + (cents / 100).toFixed(2);
+}
+
+function checkAnswer() {
+    if (answered) return;
+
+    const input = document.getElementById("answer");
+    const message = document.getElementById("message");
+
+    if (input.value.trim() === "") {
+        message.textContent = "Please enter an amount.";
+        return;
+    }
+
+    const value = Number(input.value);
+
+    if (!Number.isFinite(value) || value < 0) {
+        message.textContent = "Enter a valid dollar amount.";
+        return;
+    }
+
+    const enteredCents = Math.round(value * 100);
+
+    if (enteredCents === correctCents) {
+        score++;
+        answered = true;
+
+        document.getElementById("score").textContent = score;
+
+        message.textContent =
+            "✅ Correct! You have " +
+            formatMoney(correctCents) + " left!";
+
+        if (questionNumber === 10) {
+            message.textContent =
+                "🏆 Game complete! Final score: " +
+                score + " / 10";
+            return;
+        }
+
+        questionNumber++;
+
+        document.getElementById("number").textContent =
+            questionNumber;
+
+        setTimeout(makeQuestion, 1500);
+    } else {
+        message.textContent =
+            "❌ Try again! Starting money − spending = money left.";
+    }
+}
+
+function startGame() {
+    score = 0;
+    questionNumber = 1;
+
+    document.getElementById("score").textContent = score;
+    document.getElementById("number").textContent = questionNumber;
+
+    makeQuestion();
+}
+
+document.getElementById("answer").addEventListener(
+    "keydown",
+    function(event) {
+        if (event.key === "Enter") {
+            checkAnswer();
+        }
+    }
+);
+
+startGame();
+</script>
+
+</body>
+</html>
+```

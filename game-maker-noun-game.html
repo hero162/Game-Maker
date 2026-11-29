@@ -1,0 +1,274 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Game Maker Noun Challenge</title>
+
+<style>
+* {
+    box-sizing: border-box;
+}
+
+body {
+    margin: 0;
+    padding: 20px;
+    background: #071b10;
+    color: white;
+    font-family: Arial, sans-serif;
+    text-align: center;
+}
+
+h1 {
+    color: #55ff66;
+    text-shadow: 0 0 12px #00ff44;
+}
+
+.game {
+    max-width: 650px;
+    margin: 25px auto;
+    padding: 25px;
+    background: #10291a;
+    border: 3px solid #55ff66;
+    border-radius: 18px;
+    box-shadow: 0 0 20px #123e20;
+}
+
+.score {
+    font-size: 20px;
+    margin-bottom: 20px;
+}
+
+.question {
+    font-size: 23px;
+    margin: 25px 0 10px;
+}
+
+.word {
+    color: #ffdf4d;
+    font-size: 42px;
+    font-weight: bold;
+    margin: 25px 0;
+}
+
+button {
+    margin: 7px;
+    padding: 12px 18px;
+    border: 2px solid #55ff66;
+    border-radius: 10px;
+    background: #173d24;
+    color: white;
+    font-size: 17px;
+    font-weight: bold;
+    cursor: pointer;
+}
+
+button:hover {
+    background: #28633a;
+}
+
+button:disabled {
+    opacity: 0.55;
+    cursor: default;
+}
+
+#message {
+    min-height: 55px;
+    margin: 20px 0;
+    font-size: 19px;
+    font-weight: bold;
+}
+
+#nextButton {
+    background: #155c91;
+    border-color: #70c8ff;
+}
+
+.instructions {
+    color: #c8ffd0;
+    line-height: 1.8;
+    margin-top: 25px;
+}
+</style>
+</head>
+
+<body>
+
+<h1>🎮 Game Maker Noun Challenge</h1>
+
+<div class="game">
+
+    <div class="score">
+        ⭐ Score: <span id="score">0</span>
+        &nbsp; | &nbsp;
+        📝 Question: <span id="questionNumber">1</span>
+    </div>
+
+    <div class="question">
+        Is this word a noun?
+    </div>
+
+    <div class="word" id="word">Game Maker</div>
+
+    <button onclick="checkAnswer(true)" id="yesButton">
+        ✅ Yes, it's a noun
+    </button>
+
+    <button onclick="checkAnswer(false)" id="noButton">
+        ❌ No, it's not a noun
+    </button>
+
+    <div id="message">Choose your answer!</div>
+
+    <button id="nextButton" onclick="nextQuestion()" disabled>
+        ➡️ Next Question
+    </button>
+
+    <button onclick="restartGame()">
+        🔄 Restart Game
+    </button>
+
+    <div class="instructions">
+        <b>A noun names a:</b><br>
+        👤 Person — teacher<br>
+        🏞️ Place — school<br>
+        🐶 Animal — dog<br>
+        🎒 Thing — backpack
+    </div>
+
+</div>
+
+<script>
+const questions = [
+    { word: "Game Maker", noun: true, explanation: "Game Maker is a character's name." },
+    { word: "teacher", noun: true, explanation: "A teacher is a person." },
+    { word: "school", noun: true, explanation: "A school is a place." },
+    { word: "dog", noun: true, explanation: "A dog is an animal." },
+    { word: "backpack", noun: true, explanation: "A backpack is a thing." },
+    { word: "run", noun: false, explanation: "Here, run is an action word (verb)." },
+    { word: "happy", noun: false, explanation: "Happy describes a feeling (adjective)." },
+    { word: "quickly", noun: false, explanation: "Quickly tells how an action happens (adverb)." },
+    { word: "city", noun: true, explanation: "A city is a place." },
+    { word: "friendship", noun: true, explanation: "Friendship names a relationship or idea." },
+    { word: "jump", noun: false, explanation: "Here, jump is an action word (verb)." },
+    { word: "beautiful", noun: false, explanation: "Beautiful describes something (adjective)." },
+    { word: "Pikachu", noun: true, explanation: "Pikachu is the name of a character." },
+    { word: "computer", noun: true, explanation: "A computer is a thing." },
+    { word: "think", noun: false, explanation: "Here, think is an action word (verb)." },
+    { word: "park", noun: true, explanation: "A park is a place." },
+    { word: "soft", noun: false, explanation: "Soft describes how something feels (adjective)." },
+    { word: "family", noun: true, explanation: "Family names a group of people." },
+    { word: "laugh", noun: false, explanation: "Here, laugh is an action word (verb)." },
+    { word: "Sonic", noun: true, explanation: "Sonic is a character's name." }
+];
+
+let deck = [];
+let currentIndex = 0;
+let score = 0;
+let answered = false;
+
+function shuffleQuestions() {
+    deck = [...questions];
+
+    for (let i = deck.length - 1; i > 0; i--) {
+        const j = Math.floor(Math.random() * (i + 1));
+        [deck[i], deck[j]] = [deck[j], deck[i]];
+    }
+}
+
+function showQuestion() {
+    answered = false;
+
+    const q = deck[currentIndex];
+
+    document.getElementById("word").textContent = q.word;
+    document.getElementById("questionNumber").textContent =
+        (currentIndex + 1) + " / " + deck.length;
+
+    document.getElementById("message").textContent =
+        "Choose your answer!";
+
+    document.getElementById("yesButton").disabled = false;
+    document.getElementById("noButton").disabled = false;
+    document.getElementById("nextButton").disabled = true;
+}
+
+function checkAnswer(answer) {
+    if (answered) return;
+
+    answered = true;
+
+    const q = deck[currentIndex];
+
+    document.getElementById("yesButton").disabled = true;
+    document.getElementById("noButton").disabled = true;
+    document.getElementById("nextButton").disabled = false;
+
+    if (answer === q.noun) {
+        score += 10;
+
+        document.getElementById("message").textContent =
+            "🎉 Correct! " + q.explanation;
+    } else {
+        document.getElementById("message").textContent =
+            "Not quite. " + q.explanation;
+    }
+
+    document.getElementById("score").textContent = score;
+
+    if (currentIndex === deck.length - 1) {
+        document.getElementById("nextButton").textContent =
+            "🏆 See Results";
+    }
+}
+
+function nextQuestion() {
+    if (!answered) return;
+
+    if (currentIndex < deck.length - 1) {
+        currentIndex++;
+        document.getElementById("nextButton").textContent =
+            "➡️ Next Question";
+        showQuestion();
+    } else {
+        showResults();
+    }
+}
+
+function showResults() {
+    document.getElementById("word").textContent =
+        "Quiz Complete!";
+
+    document.getElementById("message").textContent =
+        "You scored " + score + " out of " +
+        (deck.length * 10) + " points! " +
+        (score === deck.length * 10
+            ? "Perfect score! Amazing work!"
+            : "Keep practicing. You can do it!");
+
+    document.getElementById("yesButton").disabled = true;
+    document.getElementById("noButton").disabled = true;
+    document.getElementById("nextButton").disabled = true;
+    document.getElementById("nextButton").textContent =
+        "Quiz Complete";
+}
+
+function restartGame() {
+    score = 0;
+    currentIndex = 0;
+
+    document.getElementById("score").textContent = score;
+    document.getElementById("nextButton").textContent =
+        "➡️ Next Question";
+
+    shuffleQuestions();
+    showQuestion();
+}
+
+shuffleQuestions();
+showQuestion();
+</script>
+
+</body>
+</html>

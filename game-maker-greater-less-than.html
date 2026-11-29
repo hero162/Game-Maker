@@ -1,0 +1,270 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Game Maker Number Comparison</title>
+
+<style>
+* {
+    box-sizing: border-box;
+}
+
+body {
+    margin: 0;
+    padding: 20px;
+    background: #071b10;
+    color: white;
+    font-family: Arial, sans-serif;
+    text-align: center;
+}
+
+h1 {
+    color: #55ff66;
+    text-shadow: 0 0 12px #00ff44;
+}
+
+.game {
+    max-width: 650px;
+    margin: 25px auto;
+    padding: 25px;
+    background: #10291a;
+    border: 3px solid #55ff66;
+    border-radius: 18px;
+    box-shadow: 0 0 20px #123e20;
+}
+
+.score {
+    font-size: 20px;
+    margin-bottom: 20px;
+}
+
+.comparison {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 18px;
+    margin: 30px 0;
+}
+
+.number {
+    min-width: 100px;
+    padding: 15px;
+    color: #ffdf4d;
+    font-size: 38px;
+    font-weight: bold;
+    background: #173d24;
+    border-radius: 12px;
+}
+
+.symbol {
+    font-size: 30px;
+    color: #55ff66;
+}
+
+.choices {
+    display: flex;
+    justify-content: center;
+    flex-wrap: wrap;
+    gap: 12px;
+}
+
+button {
+    padding: 12px 22px;
+    border: 2px solid #55ff66;
+    border-radius: 10px;
+    background: #173d24;
+    color: white;
+    font-size: 22px;
+    font-weight: bold;
+    cursor: pointer;
+}
+
+button:hover {
+    background: #28633a;
+}
+
+button:disabled {
+    opacity: 0.5;
+    cursor: default;
+}
+
+.action {
+    margin-top: 20px;
+    font-size: 16px;
+}
+
+#message {
+    min-height: 30px;
+    margin: 22px 0;
+    font-size: 20px;
+    font-weight: bold;
+}
+
+.instructions {
+    line-height: 1.8;
+    color: #c8ffd0;
+}
+
+@media (max-width: 450px) {
+    .comparison {
+        gap: 8px;
+    }
+
+    .number {
+        min-width: 75px;
+        font-size: 29px;
+    }
+}
+</style>
+</head>
+
+<body>
+
+<h1>🎮 Game Maker Number Challenge</h1>
+
+<div class="game">
+
+    <div class="score">
+        ⭐ Score: <span id="score">0</span>
+        &nbsp; | &nbsp;
+        📝 Question: <span id="questionNumber">1</span>
+    </div>
+
+    <p>Which symbol correctly compares these numbers?</p>
+
+    <div class="comparison">
+        <div class="number" id="leftNumber">25</div>
+        <div class="symbol">?</div>
+        <div class="number" id="rightNumber">18</div>
+    </div>
+
+    <div class="choices">
+        <button onclick="checkAnswer('&gt;')">&gt;</button>
+        <button onclick="checkAnswer('&lt;')">&lt;</button>
+        <button onclick="checkAnswer('=')">=</button>
+    </div>
+
+    <div id="message">Choose the correct symbol!</div>
+
+    <button class="action" id="nextButton"
+            onclick="newQuestion()" disabled>
+        ➡️ Next Question
+    </button>
+
+    <button class="action" onclick="restartGame()">
+        🔄 Restart Game
+    </button>
+
+    <div class="instructions">
+        <b>&gt;</b> Greater than<br>
+        <b>&lt;</b> Less than<br>
+        <b>=</b> Equal to
+    </div>
+
+</div>
+
+<script>
+let leftNumber;
+let rightNumber;
+let correctSymbol;
+let score = 0;
+let questionNumber = 1;
+let answered = false;
+
+function newQuestion() {
+    leftNumber = Math.floor(Math.random() * 1000) + 1;
+    rightNumber = Math.floor(Math.random() * 1000) + 1;
+
+    if (leftNumber > rightNumber) {
+        correctSymbol = ">";
+    } else if (leftNumber < rightNumber) {
+        correctSymbol = "<";
+    } else {
+        correctSymbol = "=";
+    }
+
+    document.getElementById("leftNumber").textContent =
+        leftNumber.toLocaleString();
+
+    document.getElementById("rightNumber").textContent =
+        rightNumber.toLocaleString();
+
+    document.getElementById("message").textContent =
+        "Choose the correct symbol!";
+
+    document.getElementById("nextButton").disabled = true;
+
+    document.querySelectorAll(".choices button").forEach(button => {
+        button.disabled = false;
+    });
+
+    answered = false;
+}
+
+function checkAnswer(symbol) {
+    if (answered) return;
+
+    answered = true;
+
+    document.querySelectorAll(".choices button").forEach(button => {
+        button.disabled = true;
+    });
+
+    document.getElementById("nextButton").disabled = false;
+
+    if (symbol === correctSymbol) {
+        score += 10;
+
+        document.getElementById("score").textContent = score;
+
+        document.getElementById("message").textContent =
+            "🎉 Correct! " + leftNumber + " " +
+            correctSymbol + " " + rightNumber;
+    } else {
+        document.getElementById("message").textContent =
+            "❌ Not quite! Correct answer: " +
+            leftNumber + " " + correctSymbol + " " + rightNumber;
+    }
+}
+
+function restartGame() {
+    score = 0;
+    questionNumber = 1;
+
+    document.getElementById("score").textContent = score;
+    document.getElementById("questionNumber").textContent =
+        questionNumber;
+
+    newQuestion();
+}
+
+document.addEventListener("keydown", function(event) {
+    if (event.key === ">" ) checkAnswer(">");
+    if (event.key === "<" ) checkAnswer("<");
+    if (event.key === "=" ) checkAnswer("=");
+    if (event.key === "Enter" &&
+        !document.getElementById("nextButton").disabled) {
+        nextQuestion();
+    }
+});
+
+document.getElementById("nextButton").onclick = nextQuestion;
+
+function nextQuestion() {
+    if (!answered) return;
+
+    questionNumber++;
+
+    document.getElementById("questionNumber").textContent =
+        questionNumber;
+
+    newQuestion();
+}
+
+newQuestion();
+</script>
+
+</body>
+</html>

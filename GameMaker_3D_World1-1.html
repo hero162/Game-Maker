@@ -1,0 +1,1621 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Legend of Game Maker - 3D World 1-1</title>
+
+<style>
+    * {
+        box-sizing: border-box;
+    }
+
+    html, body {
+        margin: 0;
+        padding: 0;
+        overflow: hidden;
+        background: #000;
+        font-family: Arial, sans-serif;
+    }
+
+    #game {
+        width: 100vw;
+        height: 100vh;
+        display: block;
+    }
+
+    #hud {
+        position: fixed;
+        top: 15px;
+        left: 15px;
+        color: white;
+        background: rgba(0,0,0,.55);
+        padding: 12px 18px;
+        border: 2px solid white;
+        border-radius: 8px;
+        font-weight: bold;
+        z-index: 5;
+        line-height: 1.7;
+    }
+
+    #help {
+        position: fixed;
+        bottom: 15px;
+        left: 50%;
+        transform: translateX(-50%);
+        color: white;
+        background: rgba(0,0,0,.65);
+        padding: 10px 18px;
+        border-radius: 8px;
+        z-index: 5;
+        text-align: center;
+    }
+
+    #message {
+        position: fixed;
+        inset: 0;
+        display: flex;
+        justify-content: center;
+        align-items: center;
+        background: rgba(0,0,0,.7);
+        z-index: 10;
+    }
+
+    #box {
+        background: #202020;
+        color: white;
+        padding: 35px;
+        width: min(600px, 90vw);
+        text-align: center;
+        border: 3px solid white;
+        border-radius: 12px;
+    }
+
+    #box h1 {
+        margin-top: 0;
+    }
+
+    button {
+        padding: 12px 28px;
+        font-size: 18px;
+        background: #333;
+        color: white;
+        border: 2px solid white;
+        border-radius: 6px;
+        cursor: pointer;
+    }
+
+    button:hover {
+        background: #555;
+    }
+
+    .hidden {
+        display: none !important;
+    }
+</style>
+</head>
+
+<body>
+
+<canvas id="game"></canvas>
+
+<div id="hud">
+    WORLD 1-1 3D<br>
+    SCORE: <span id="score">0</span><br>
+    COINS: <span id="coins">0</span><br>
+    LIVES: <span id="lives">3</span><br>
+    BATTLE ARM: <span id="attackStatus">READY</span>
+</div>
+
+<div id="help">
+    W/S = Forward / Back &nbsp; | &nbsp;
+    A/D = Left / Right &nbsp; | &nbsp;
+    SPACE = Jump &nbsp; | &nbsp;
+    J = Battle Arm &nbsp; | &nbsp;
+    R = Restart
+</div>
+
+<div id="message">
+    <div id="box">
+        <h1 id="title">LEGEND OF GAME MAKER</h1>
+
+        <p id="text">
+            3D WORLD 1-1
+        </p>
+
+        <p>
+            Explore the 3D stage, collect coins,<br>
+            defeat moving enemies with the Battle Arm,<br>
+            and reach the goal.
+        </p>
+
+        <p>
+            No fire hazards in this level.
+        </p>
+
+        <button id="start">START 3D LEVEL</button>
+    </div>
+</div>
+
+<script>
+"use strict";
+
+/* =========================================================
+   CANVAS
+========================================================= */
+
+const canvas = document.getElementById("game");
+const ctx = canvas.getContext("2d");
+
+function resize() {
+    canvas.width = window.innerWidth;
+    canvas.height = window.innerHeight;
+}
+
+window.addEventListener("resize", resize);
+resize();
+
+/* =========================================================
+   GAME STATE
+========================================================= */
+
+let running = false;
+let gameOver = false;
+let levelComplete = false;
+
+let score = 0;
+let coins = 0;
+let lives = 3;
+
+let attackCooldown = 0;
+let attacking = false;
+let attackTimer = 0;
+
+const keys = {};
+
+/* =========================================================
+   3D WORLD
+========================================================= */
+
+const world = {
+    width: 150,
+    depth: 110
+};
+
+/*
+    Camera coordinates.
+
+    The player moves through a 3D world.
+*/
+
+const player = {
+    x: 0,
+    y: 2,
+    z: 8,
+
+    vx: 0,
+    vy: 0,
+    vz: 0,
+
+    radius: 0.8,
+
+    speed: 0.22,
+    jumpPower: 0.55,
+
+    grounded: true,
+
+    yaw: 0
+};
+
+/* =========================================================
+   CAMERA
+========================================================= */
+
+const camera = {
+    x: 0,
+    y: 5,
+    z: 15,
+
+    yaw: 0,
+
+    height: 3.5,
+
+    distance: 8
+};
+
+/* =========================================================
+   PLATFORMS
+========================================================= */
+
+const platforms = [
+    {x:-8, z:0, width:16, depth:10, height:1},
+    {x:-20, z:18, width:12, depth:8, height:2},
+    {x:2, z:24, width:14, depth:8, height:2},
+    {x:-18, z:34, width:10, depth:7, height:3},
+
+    {x:8, z:42, width:14, depth:8, height:1},
+    {x:-5, z:52, width:12, depth:8, height:2},
+
+    {x:14, z:64, width:15, depth:9, height:1},
+    {x:-12, z:76, width:14, depth:9, height:2},
+
+    {x:5, z:88, width:18, depth:10, height:1},
+
+    {x:0, z:103, width:25, depth:12, height:1}
+];
+
+/* =========================================================
+   BLOCKS
+========================================================= */
+
+const blocks = [
+    {x:-10, z:12, width:4, depth:4, height:4},
+    {x:8, z:17, width:4, depth:4, height:3},
+
+    {x:-7, z:31, width:4, depth:4, height:4},
+    {x:10, z:35, width:4, depth:4, height:3},
+
+    {x:-15, z:48, width:5, depth:5, height:4},
+    {x:10, z:56, width:5, depth:5, height:3},
+
+    {x:-7, z:67, width:4, depth:4, height:5},
+    {x:8, z:74, width:4, depth:4, height:4}
+];
+
+/* =========================================================
+   COINS
+========================================================= */
+
+const coinList = [
+    {x:0, y:3, z:8, taken:false},
+    {x:-4, y:4, z:19, taken:false},
+    {x:6, y:4, z:26, taken:false},
+    {x:-17, y:5, z:34, taken:false},
+
+    {x:5, y:3, z:43, taken:false},
+    {x:-2, y:4, z:53, taken:false},
+
+    {x:17, y:3, z:65, taken:false},
+    {x:-8, y:4, z:77, taken:false},
+
+    {x:5, y:3, z:89, taken:false},
+    {x:0, y:3, z:104, taken:false}
+];
+
+/* =========================================================
+   ENEMIES
+========================================================= */
+
+const enemies = [
+    {
+        x:3,
+        y:2,
+        z:15,
+        startX:1,
+        endX:7,
+        vx:0.045,
+        alive:true
+    },
+
+    {
+        x:-16,
+        y:3,
+        z:20,
+        startX:-20,
+        endX:-12,
+        vx:0.04,
+        alive:true
+    },
+
+    {
+        x:6,
+        y:3,
+        z:28,
+        startX:3,
+        endX:12,
+        vx:-0.05,
+        alive:true
+    },
+
+    {
+        x:-15,
+        y:4,
+        z:35,
+        startX:-18,
+        endX:-10,
+        vx:0.045,
+        alive:true
+    },
+
+    {
+        x:10,
+        y:2,
+        z:45,
+        startX:5,
+        endX:15,
+        vx:-0.045,
+        alive:true
+    },
+
+    {
+        x:-3,
+        y:3,
+        z:54,
+        startX:-8,
+        endX:1,
+        vx:0.05,
+        alive:true
+    },
+
+    {
+        x:17,
+        y:2,
+        z:66,
+        startX:13,
+        endX:23,
+        vx:-0.05,
+        alive:true
+    },
+
+    {
+        x:-9,
+        y:3,
+        z:78,
+        startX:-15,
+        endX:-5,
+        vx:0.045,
+        alive:true
+    }
+];
+
+/* =========================================================
+   GOAL
+========================================================= */
+
+const goal = {
+    x:0,
+    y:4,
+    z:108
+};
+
+/* =========================================================
+   INPUT
+========================================================= */
+
+window.addEventListener("keydown", e => {
+
+    keys[e.key.toLowerCase()] = true;
+
+    if (
+        e.key === " " ||
+        e.key.startsWith("Arrow")
+    ) {
+        e.preventDefault();
+    }
+
+    if (e.key.toLowerCase() === "r") {
+        resetGame();
+    }
+
+    if (
+        e.key.toLowerCase() === "j" &&
+        running
+    ) {
+        battleArm();
+    }
+});
+
+window.addEventListener("keyup", e => {
+    keys[e.key.toLowerCase()] = false;
+});
+
+/* =========================================================
+   RESET
+========================================================= */
+
+function resetGame() {
+
+    player.x = 0;
+    player.y = 2;
+    player.z = 8;
+
+    player.vx = 0;
+    player.vy = 0;
+    player.vz = 0;
+
+    player.grounded = true;
+
+    camera.yaw = 0;
+
+    score = 0;
+    coins = 0;
+    lives = 3;
+
+    attackCooldown = 0;
+    attacking = false;
+    attackTimer = 0;
+
+    levelComplete = false;
+    gameOver = false;
+
+    enemies.forEach(e => {
+        e.alive = true;
+    });
+
+    coinList.forEach(c => {
+        c.taken = false;
+    });
+
+    updateHUD();
+}
+
+/* =========================================================
+   START
+========================================================= */
+
+document.getElementById("start").addEventListener("click", () => {
+
+    resetGame();
+
+    running = true;
+
+    document
+        .getElementById("message")
+        .classList.add("hidden");
+
+    canvas.requestPointerLock?.();
+});
+
+/* =========================================================
+   BATTLE ARM
+========================================================= */
+
+function battleArm() {
+
+    if (attackCooldown > 0) return;
+
+    attacking = true;
+    attackTimer = 15;
+    attackCooldown = 25;
+
+    const attackDistance = 3.0;
+
+    enemies.forEach(enemy => {
+
+        if (!enemy.alive) return;
+
+        const dx = enemy.x - player.x;
+        const dz = enemy.z - player.z;
+
+        const distance = Math.sqrt(
+            dx * dx + dz * dz
+        );
+
+        /*
+          Attack only enemies close to Game Maker.
+        */
+
+        if (distance <= attackDistance) {
+
+            /*
+              Check that the enemy is generally
+              in front of Game Maker.
+            */
+
+            const forwardZ =
+                Math.cos(player.yaw);
+
+            const forwardX =
+                Math.sin(player.yaw);
+
+            const dot =
+                dx * forwardX +
+                dz * forwardZ;
+
+            if (dot > -0.5) {
+
+                enemy.alive = false;
+
+                score += 150;
+            }
+        }
+    });
+}
+
+/* =========================================================
+   PLAYER MOVEMENT
+========================================================= */
+
+function updatePlayer() {
+
+    if (attackCooldown > 0) {
+        attackCooldown--;
+    }
+
+    if (attackTimer > 0) {
+        attackTimer--;
+    } else {
+        attacking = false;
+    }
+
+    /*
+       W/S moves along the camera's direction.
+       A/D strafes sideways.
+    */
+
+    let forward = 0;
+    let strafe = 0;
+
+    if (keys["w"]) forward += 1;
+    if (keys["s"]) forward -= 1;
+
+    if (keys["a"]) strafe -= 1;
+    if (keys["d"]) strafe += 1;
+
+    const moveSpeed = player.speed;
+
+    const forwardX =
+        Math.sin(player.yaw);
+
+    const forwardZ =
+        Math.cos(player.yaw);
+
+    const sideX =
+        Math.cos(player.yaw);
+
+    const sideZ =
+        -Math.sin(player.yaw);
+
+    player.x +=
+        (forwardX * forward +
+         sideX * strafe) * moveSpeed;
+
+    player.z +=
+        (forwardZ * forward +
+         sideZ * strafe) * moveSpeed;
+
+    /*
+       Jump.
+    */
+
+    if (
+        keys[" "] &&
+        player.grounded
+    ) {
+        player.vy = player.jumpPower;
+        player.grounded = false;
+    }
+
+    /*
+       Gravity.
+    */
+
+    player.vy -= 0.035;
+
+    player.y += player.vy;
+
+    /*
+       Main floor.
+    */
+
+    if (player.y <= 1.8) {
+
+        player.y = 1.8;
+        player.vy = 0;
+        player.grounded = true;
+    }
+
+    /*
+       Raised platforms.
+    */
+
+    platforms.forEach(p => {
+
+        const insideX =
+            player.x >
+                p.x - p.width / 2 &&
+            player.x <
+                p.x + p.width / 2;
+
+        const insideZ =
+            player.z >
+                p.z - p.depth / 2 &&
+            player.z <
+                p.z + p.depth / 2;
+
+        const platformTop =
+            p.height + 0.8;
+
+        if (
+            insideX &&
+            insideZ &&
+            player.vy <= 0 &&
+            player.y >= platformTop - 0.8 &&
+            player.y <= platformTop + 1.0
+        ) {
+
+            player.y = platformTop;
+            player.vy = 0;
+            player.grounded = true;
+        }
+    });
+
+    /*
+       Keep player inside the world.
+    */
+
+    player.x = Math.max(
+        -32,
+        Math.min(32, player.x)
+    );
+
+    player.z = Math.max(
+        2,
+        Math.min(112, player.z)
+    );
+
+    /*
+       Coins.
+    */
+
+    coinList.forEach(coin => {
+
+        if (coin.taken) return;
+
+        const dx = coin.x - player.x;
+        const dy = coin.y - player.y;
+        const dz = coin.z - player.z;
+
+        const distance = Math.sqrt(
+            dx * dx +
+            dy * dy +
+            dz * dz
+        );
+
+        if (distance < 1.6) {
+
+            coin.taken = true;
+
+            coins++;
+            score += 50;
+        }
+    });
+
+    /*
+       Enemy collision.
+    */
+
+    enemies.forEach(enemy => {
+
+        if (!enemy.alive) return;
+
+        const dx = enemy.x - player.x;
+        const dz = enemy.z - player.z;
+
+        const distance = Math.sqrt(
+            dx * dx +
+            dz * dz
+        );
+
+        if (
+            distance < 1.5 &&
+            Math.abs(enemy.y - player.y) < 1.5
+        ) {
+
+            /*
+               If jumping onto an enemy,
+               defeat it safely.
+            */
+
+            if (player.vy < 0) {
+
+                enemy.alive = false;
+
+                player.vy = 0.45;
+
+                score += 100;
+
+            } else {
+
+                loseLife();
+            }
+        }
+    });
+
+    /*
+       Goal.
+    */
+
+    const goalDistance = Math.sqrt(
+        Math.pow(player.x - goal.x, 2) +
+        Math.pow(player.z - goal.z, 2)
+    );
+
+    if (
+        goalDistance < 3 &&
+        player.y > 1
+    ) {
+        completeLevel();
+    }
+}
+
+/* =========================================================
+   ENEMY MOVEMENT
+========================================================= */
+
+function updateEnemies() {
+
+    enemies.forEach(enemy => {
+
+        if (!enemy.alive) return;
+
+        enemy.x += enemy.vx;
+
+        if (enemy.x < enemy.startX) {
+            enemy.x = enemy.startX;
+            enemy.vx *= -1;
+        }
+
+        if (enemy.x > enemy.endX) {
+            enemy.x = enemy.endX;
+            enemy.vx *= -1;
+        }
+    });
+}
+
+/* =========================================================
+   CAMERA
+========================================================= */
+
+function updateCamera() {
+
+    /*
+       Third-person camera follows behind Game Maker.
+    */
+
+    camera.x =
+        player.x -
+        Math.sin(player.yaw) *
+        camera.distance;
+
+    camera.z =
+        player.z -
+        Math.cos(player.yaw) *
+        camera.distance;
+
+    camera.y =
+        player.y +
+        camera.height;
+}
+
+/* =========================================================
+   DAMAGE
+========================================================= */
+
+function loseLife() {
+
+    lives--;
+
+    if (lives <= 0) {
+
+        running = false;
+        gameOver = true;
+
+        document.getElementById("title")
+            .textContent = "GAME OVER";
+
+        document.getElementById("text")
+            .innerHTML =
+            "Game Maker ran out of lives.<br>" +
+            "Press R to restart.";
+
+        document.getElementById("start")
+            .textContent = "RESTART";
+
+        document.getElementById("message")
+            .classList.remove("hidden");
+
+        return;
+    }
+
+    /*
+       Reset player position,
+       but keep collected score.
+    */
+
+    player.x = 0;
+    player.y = 2;
+    player.z = 8;
+
+    player.vx = 0;
+    player.vy = 0;
+    player.vz = 0;
+}
+
+/* =========================================================
+   LEVEL COMPLETE
+========================================================= */
+
+function completeLevel() {
+
+    if (levelComplete) return;
+
+    levelComplete = true;
+    running = false;
+
+    score += 1000;
+
+    document.getElementById("title")
+        .textContent = "WORLD 1-1 CLEAR!";
+
+    document.getElementById("text")
+        .innerHTML =
+        "Game Maker reached the goal!<br><br>" +
+        "Score: " + score +
+        "<br>Coins: " + coins +
+        "<br>Lives: " + lives;
+
+    document.getElementById("start")
+        .textContent = "PLAY AGAIN";
+
+    document.getElementById("message")
+        .classList.remove("hidden");
+}
+
+/* =========================================================
+   HUD
+========================================================= */
+
+function updateHUD() {
+
+    document.getElementById("score")
+        .textContent = score;
+
+    document.getElementById("coins")
+        .textContent = coins;
+
+    document.getElementById("lives")
+        .textContent = lives;
+
+    document.getElementById("attackStatus")
+        .textContent =
+        attackCooldown <= 0
+            ? "READY"
+            : "RECHARGING";
+}
+
+/* =========================================================
+   SIMPLE 3D PROJECTION
+========================================================= */
+
+/*
+   This is a lightweight 3D renderer made with Canvas.
+   It does not require external libraries.
+*/
+
+function project(x, y, z) {
+
+    const dx = x - camera.x;
+    const dy = y - camera.y;
+    const dz = z - camera.z;
+
+    const sinY = Math.sin(camera.yaw);
+    const cosY = Math.cos(camera.yaw);
+
+    const cameraX =
+        dx * cosY -
+        dz * sinY;
+
+    const cameraZ =
+        dx * sinY +
+        dz * cosY;
+
+    if (cameraZ <= 0.1) {
+        return null;
+    }
+
+    const focal =
+        Math.min(canvas.width, canvas.height) *
+        0.85;
+
+    const scale =
+        focal / cameraZ;
+
+    return {
+        x:
+            canvas.width / 2 +
+            cameraX * scale,
+
+        y:
+            canvas.height / 2 -
+            dy * scale,
+
+        scale
+    };
+}
+
+/* =========================================================
+   DRAW SKY
+========================================================= */
+
+function drawSky() {
+
+    const gradient =
+        ctx.createLinearGradient(
+            0,
+            0,
+            0,
+            canvas.height
+        );
+
+    gradient.addColorStop(0, "#62b9ff");
+    gradient.addColorStop(0.55, "#a8ddff");
+    gradient.addColorStop(1, "#d9f4ff");
+
+    ctx.fillStyle = gradient;
+
+    ctx.fillRect(
+        0,
+        0,
+        canvas.width,
+        canvas.height
+    );
+
+    /*
+       Clouds.
+    */
+
+    ctx.fillStyle = "rgba(255,255,255,.85)";
+
+    for (let i = 0; i < 8; i++) {
+
+        const x =
+            ((i * 260) -
+             (player.z * 3)) %
+            (canvas.width + 300);
+
+        const y =
+            90 +
+            (i % 3) * 65;
+
+        ctx.beginPath();
+
+        ctx.arc(x, y, 28, 0, Math.PI * 2);
+        ctx.arc(x + 35, y - 12, 35, 0, Math.PI * 2);
+        ctx.arc(x + 75, y, 27, 0, Math.PI * 2);
+
+        ctx.fill();
+    }
+}
+
+/* =========================================================
+   DRAW CUBE
+========================================================= */
+
+function drawCube(obj, type) {
+
+    const x = obj.x;
+    const y = obj.y;
+    const z = obj.z;
+
+    const hw = obj.width / 2;
+    const hd = obj.depth / 2;
+
+    const vertices = [
+        [x-hw, y,       z-hd],
+        [x+hw, y,       z-hd],
+        [x+hw, y,       z+hd],
+        [x-hw, y,       z+hd],
+
+        [x-hw, y+obj.height, z-hd],
+        [x+hw, y+obj.height, z-hd],
+        [x+hw, y+obj.height, z+hd],
+        [x-hw, y+obj.height, z+hd]
+    ];
+
+    const p = vertices.map(v =>
+        project(v[0], v[1], v[2])
+    );
+
+    if (p.some(v => v === null)) return;
+
+    let mainColor = "#49a447";
+
+    if (type === "platform") {
+        mainColor = "#3e9b42";
+    }
+
+    if (type === "block") {
+        mainColor = "#d99b42";
+    }
+
+    const faces = [
+        [0,1,5,4],
+        [1,2,6,5],
+        [2,3,7,6],
+        [3,0,4,7],
+        [4,5,6,7]
+    ];
+
+    faces.forEach(face => {
+
+        ctx.beginPath();
+
+        ctx.moveTo(
+            p[face[0]].x,
+            p[face[0]].y
+        );
+
+        for (let i = 1; i < face.length; i++) {
+
+            ctx.lineTo(
+                p[face[i]].x,
+                p[face[i]].y
+            );
+        }
+
+        ctx.closePath();
+
+        ctx.fillStyle = mainColor;
+        ctx.fill();
+
+        ctx.strokeStyle = "rgba(0,0,0,.4)";
+        ctx.stroke();
+    });
+}
+
+/* =========================================================
+   DRAW COIN
+========================================================= */
+
+function drawCoin(coin) {
+
+    if (coin.taken) return;
+
+    const p =
+        project(
+            coin.x,
+            coin.y,
+            coin.z
+        );
+
+    if (!p) return;
+
+    const size =
+        Math.max(
+            5,
+            13 * p.scale / 100
+        );
+
+    ctx.fillStyle = "#ffd52f";
+
+    ctx.beginPath();
+
+    ctx.ellipse(
+        p.x,
+        p.y,
+        size,
+        size * 1.4,
+        0,
+        0,
+        Math.PI * 2
+    );
+
+    ctx.fill();
+
+    ctx.strokeStyle = "#fff1a1";
+    ctx.lineWidth = 2;
+
+    ctx.stroke();
+}
+
+/* =========================================================
+   DRAW ENEMY
+========================================================= */
+
+function drawEnemy(enemy) {
+
+    if (!enemy.alive) return;
+
+    const body =
+        project(
+            enemy.x,
+            enemy.y,
+            enemy.z
+        );
+
+    const top =
+        project(
+            enemy.x,
+            enemy.y + 1.5,
+            enemy.z
+        );
+
+    if (!body || !top) return;
+
+    const size =
+        Math.max(
+            10,
+            1.0 * body.scale
+        );
+
+    /*
+       Body.
+    */
+
+    ctx.fillStyle = "#87452f";
+
+    ctx.beginPath();
+
+    ctx.ellipse(
+        body.x,
+        body.y,
+        size * 0.65,
+        size * 0.8,
+        0,
+        0,
+        Math.PI * 2
+    );
+
+    ctx.fill();
+
+    /*
+       Head.
+    */
+
+    ctx.fillStyle = "#c97b4c";
+
+    ctx.beginPath();
+
+    ctx.arc(
+        top.x,
+        top.y,
+        size * 0.55,
+        0,
+        Math.PI * 2
+    );
+
+    ctx.fill();
+
+    /*
+       Eyes.
+    */
+
+    ctx.fillStyle = "white";
+
+    ctx.beginPath();
+
+    ctx.arc(
+        top.x - size * .2,
+        top.y,
+        size * .12,
+        0,
+        Math.PI * 2
+    );
+
+    ctx.arc(
+        top.x + size * .2,
+        top.y,
+        size * .12,
+        0,
+        Math.PI * 2
+    );
+
+    ctx.fill();
+}
+
+/* =========================================================
+   DRAW GAME MAKER
+========================================================= */
+
+function drawPlayer() {
+
+    const body =
+        project(
+            player.x,
+            player.y,
+            player.z
+        );
+
+    const head =
+        project(
+            player.x,
+            player.y + 2,
+            player.z
+        );
+
+    if (!body || !head) return;
+
+    const size =
+        Math.max(
+            12,
+            body.scale
+        );
+
+    /*
+       Fire-free 3D Game Maker.
+    */
+
+    /* Legs */
+
+    ctx.fillStyle = "#c4a46a";
+
+    ctx.fillRect(
+        body.x - size * .35,
+        body.y - size * .5,
+        size * .25,
+        size * .7
+    );
+
+    ctx.fillRect(
+        body.x + size * .1,
+        body.y - size * .5,
+        size * .25,
+        size * .7
+    );
+
+    /* Socks */
+
+    ctx.fillStyle = "white";
+
+    ctx.fillRect(
+        body.x - size * .35,
+        body.y + size * .1,
+        size * .25,
+        size * .18
+    );
+
+    ctx.fillRect(
+        body.x + size * .1,
+        body.y + size * .1,
+        size * .25,
+        size * .18
+    );
+
+    /* Shirt */
+
+    ctx.fillStyle = "#1876d2";
+
+    ctx.fillRect(
+        body.x - size * .55,
+        body.y - size * 1.15,
+        size * 1.1,
+        size * .7
+    );
+
+    /* GM */
+
+    ctx.fillStyle = "white";
+    ctx.font =
+        "bold " +
+        Math.max(9, size * .35) +
+        "px Arial";
+
+    ctx.textAlign = "center";
+
+    ctx.fillText(
+        "GM",
+        body.x,
+        body.y - size * .68
+    );
+
+    /* Head */
+
+    ctx.fillStyle = "#d7a47b";
+
+    ctx.beginPath();
+
+    ctx.arc(
+        head.x,
+        head.y - size * .25,
+        size * .42,
+        0,
+        Math.PI * 2
+    );
+
+    ctx.fill();
+
+    /* Hair */
+
+    ctx.fillStyle = "#181818";
+
+    ctx.beginPath();
+
+    ctx.arc(
+        head.x,
+        head.y - size * .48,
+        size * .4,
+        Math.PI,
+        Math.PI * 2
+    );
+
+    ctx.fill();
+
+    /* Battle Arm */
+
+    ctx.fillStyle = "#eeeeee";
+
+    ctx.fillRect(
+        body.x + size * .35,
+        body.y - size * 1.0,
+        size * .45,
+        size * .65
+    );
+
+    ctx.fillStyle = "#d83232";
+
+    ctx.fillRect(
+        body.x + size * .43,
+        body.y - size * .9,
+        size * .28,
+        size * .4
+    );
+
+    /*
+       Battle Arm attack effect.
+    */
+
+    if (attacking) {
+
+        ctx.strokeStyle = "#ffffff";
+        ctx.lineWidth = 5;
+
+        ctx.beginPath();
+
+        ctx.arc(
+            body.x + size * .65,
+            body.y - size * .65,
+            size * .65,
+            -1.1,
+            1.1
+        );
+
+        ctx.stroke();
+
+        ctx.strokeStyle = "#ff4d4d";
+        ctx.lineWidth = 3;
+
+        ctx.beginPath();
+
+        ctx.arc(
+            body.x + size * .65,
+            body.y - size * .65,
+            size * .5,
+            -1.1,
+            1.1
+        );
+
+        ctx.stroke();
+    }
+}
+
+/* =========================================================
+   DRAW GOAL
+========================================================= */
+
+function drawGoal() {
+
+    const poleBottom =
+        project(
+            goal.x,
+            1,
+            goal.z
+        );
+
+    const poleTop =
+        project(
+            goal.x,
+            6,
+            goal.z
+        );
+
+    if (!poleBottom || !poleTop) return;
+
+    ctx.strokeStyle = "#eeeeee";
+    ctx.lineWidth = 7;
+
+    ctx.beginPath();
+
+    ctx.moveTo(
+        poleBottom.x,
+        poleBottom.y
+    );
+
+    ctx.lineTo(
+        poleTop.x,
+        poleTop.y
+    );
+
+    ctx.stroke();
+
+    ctx.fillStyle = "#d93a3a";
+
+    ctx.beginPath();
+
+    ctx.moveTo(
+        poleTop.x,
+        poleTop.y
+    );
+
+    ctx.lineTo(
+        poleTop.x + 65,
+        poleTop.y + 25
+    );
+
+    ctx.lineTo(
+        poleTop.x,
+        poleTop.y + 50
+    );
+
+    ctx.closePath();
+
+    ctx.fill();
+
+    ctx.fillStyle = "white";
+    ctx.font = "bold 14px Arial";
+
+    ctx.fillText(
+        "GOAL",
+        poleTop.x - 20,
+        poleTop.y - 15
+    );
+}
+
+/* =========================================================
+   DRAW WORLD
+========================================================= */
+
+function drawWorld() {
+
+    drawSky();
+
+    /*
+       Draw objects from farthest to nearest.
+    */
+
+    const objects = [];
+
+    platforms.forEach(p => {
+
+        objects.push({
+            type:"platform",
+            data:p,
+            distance:
+                Math.pow(
+                    p.x - camera.x,
+                    2
+                ) +
+                Math.pow(
+                    p.z - camera.z,
+                    2
+                )
+        });
+    });
+
+    blocks.forEach(b => {
+
+        objects.push({
+            type:"block",
+            data:b,
+            distance:
+                Math.pow(
+                    b.x - camera.x,
+                    2
+                ) +
+                Math.pow(
+                    b.z - camera.z,
+                    2
+                )
+        });
+    });
+
+    enemies.forEach(e => {
+
+        objects.push({
+            type:"enemy",
+            data:e,
+            distance:
+                Math.pow(
+                    e.x - camera.x,
+                    2
+                ) +
+                Math.pow(
+                    e.z - camera.z,
+                    2
+                )
+        });
+    });
+
+    coinList.forEach(c => {
+
+        objects.push({
+            type:"coin",
+            data:c,
+            distance:
+                Math.pow(
+                    c.x - camera.x,
+                    2
+                ) +
+                Math.pow(
+                    c.z - camera.z,
+                    2
+                )
+        });
+    });
+
+    objects.sort(
+        (a,b) =>
+            b.distance - a.distance
+    );
+
+    objects.forEach(obj => {
+
+        if (obj.type === "platform") {
+            drawCube(obj.data, "platform");
+        }
+
+        if (obj.type === "block") {
+            drawCube(obj.data, "block");
+        }
+
+        if (obj.type === "enemy") {
+            drawEnemy(obj.data);
+        }
+
+        if (obj.type === "coin") {
+            drawCoin(obj.data);
+        }
+    });
+
+    drawGoal();
+    drawPlayer();
+
+    updateHUD();
+}
+
+/* =========================================================
+   MOUSE LOOK
+========================================================= */
+
+document.addEventListener("mousemove", e => {
+
+    if (!running) return;
+
+    if (
+        document.pointerLockElement === canvas
+    ) {
+
+        camera.yaw += e.movementX * 0.003;
+
+        player.yaw = camera.yaw;
+    }
+});
+
+/* =========================================================
+   GAME LOOP
+========================================================= */
+
+function update() {
+
+    if (!running) return;
+
+    updatePlayer();
+    updateEnemies();
+    updateCamera();
+}
+
+function loop() {
+
+    update();
+    drawWorld();
+
+    requestAnimationFrame(loop);
+}
+
+resetGame();
+loop();
+
+</script>
+
+</body>
+</html>
