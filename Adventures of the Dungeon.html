@@ -1,0 +1,620 @@
+```html
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Game Maker - Dungeon Adventures</title>
+
+<style>
+* {
+    box-sizing: border-box;
+}
+
+body {
+    margin: 0;
+    background: #101522;
+    color: white;
+    font-family: Arial, sans-serif;
+    text-align: center;
+}
+
+h1 {
+    color: #54ff80;
+    text-shadow: 3px 3px black;
+    margin: 15px;
+}
+
+.game {
+    max-width: 760px;
+    margin: auto;
+    padding: 10px;
+}
+
+.stats {
+    display: flex;
+    justify-content: space-around;
+    flex-wrap: wrap;
+    gap: 10px;
+    margin: 10px;
+    font-size: 17px;
+    font-weight: bold;
+}
+
+canvas {
+    width: 100%;
+    max-width: 640px;
+    background: #292b38;
+    border: 5px solid #a68b54;
+    border-radius: 8px;
+    display: block;
+    margin: auto;
+}
+
+.controls {
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    gap: 12px;
+    margin: 15px auto;
+    flex-wrap: wrap;
+}
+
+.movement {
+    display: grid;
+    grid-template-columns: 55px 55px 55px;
+    grid-template-rows: 50px 50px 50px;
+    gap: 5px;
+}
+
+button {
+    background: #276c43;
+    color: white;
+    border: 2px solid #8cffaa;
+    border-radius: 10px;
+    font-size: 19px;
+    font-weight: bold;
+    cursor: pointer;
+    touch-action: none;
+}
+
+button:active {
+    background: #a0eab0;
+    color: black;
+}
+
+.movement button {
+    width: 55px;
+    height: 50px;
+}
+
+.up { grid-column: 2; grid-row: 1; }
+.left { grid-column: 1; grid-row: 2; }
+.down { grid-column: 2; grid-row: 2; }
+.right { grid-column: 3; grid-row: 2; }
+
+.attack-buttons {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+}
+
+.attack-buttons button {
+    min-width: 130px;
+    padding: 14px;
+}
+
+.attack {
+    background: #a22d32;
+    border-color: #ff9a9a;
+}
+
+.special {
+    background: #6841a8;
+    border-color: #d5aaff;
+}
+
+#message {
+    min-height: 30px;
+    color: #ffe76a;
+    font-size: 18px;
+    font-weight: bold;
+}
+
+.restart {
+    background: #b17a1d;
+    padding: 12px 25px;
+    margin: 10px;
+}
+
+.instructions {
+    color: #c9d3e9;
+    font-size: 14px;
+}
+</style>
+</head>
+
+<body>
+
+<h1>🎮 GAME MAKER</h1>
+<h2>⚔️ Adventures of the Dungeon</h2>
+
+<div class="game">
+
+    <div class="stats">
+        <span>❤️ Health: <span id="health">100</span></span>
+        <span>👾 Enemies: <span id="enemies">4</span></span>
+        <span>🪙 Coins: <span id="coins">0</span></span>
+    </div>
+
+    <canvas id="gameCanvas" width="640" height="480"></canvas>
+
+    <p id="message">Explore the dungeon and defeat the enemies!</p>
+
+    <div class="controls">
+
+        <div class="movement">
+            <button class="up" data-key="ArrowUp">⬆️</button>
+            <button class="left" data-key="ArrowLeft">⬅️</button>
+            <button class="down" data-key="ArrowDown">⬇️</button>
+            <button class="right" data-key="ArrowRight">➡️</button>
+        </div>
+
+        <div class="attack-buttons">
+            <button class="attack" onclick="attack()">
+                ⚔️ ATTACK
+            </button>
+
+            <button class="special" onclick="specialAttack()">
+                ⚡ SPECIAL
+            </button>
+        </div>
+
+    </div>
+
+    <p class="instructions">
+        Keyboard: Arrow Keys or WASD to move.
+        Space = Attack. X = Special Attack.
+    </p>
+
+    <button class="restart" onclick="restartGame()">
+        🔄 Restart Dungeon
+    </button>
+
+</div>
+
+<script>
+const canvas = document.getElementById("gameCanvas");
+const ctx = canvas.getContext("2d");
+
+const TILE = 32;
+const COLS = 20;
+const ROWS = 15;
+
+// # = wall, . = floor, C = coin, E = exit
+const originalMap = [
+"####################",
+"#..................#",
+"#..C...............#",
+"#......##..........#",
+"#......##..........#",
+"#..................#",
+"#..##..............#",
+"#..##..............#",
+"#.............##...#",
+"#.............##...#",
+"#..................#",
+"#.....C............#",
+"#..................#",
+"#.................E#",
+"####################"
+];
+
+let map;
+let player;
+let enemies;
+let coins;
+let keys = {};
+let health;
+let collectedCoins;
+let gameOver;
+let victory;
+let attackTimer = 0;
+let specialCooldown = 0;
+
+function resetGame() {
+    map = originalMap.map(row => row.split(""));
+
+    player = {
+        x: 2 * TILE + 4,
+        y: 2 * TILE + 4,
+        size: 24,
+        speed: 3,
+        direction: "down"
+    };
+
+    enemies = [
+        { x: 8*TILE, y: 2*TILE, hp: 3, maxHp: 3 },
+        { x: 15*TILE, y: 5*TILE, hp: 3, maxHp: 3 },
+        { x: 5*TILE, y: 10*TILE, hp: 3, maxHp: 3 },
+        { x: 12*TILE, y: 11*TILE, hp: 3, maxHp: 3 }
+    ];
+
+    coins = [
+        { x: 3*TILE+8, y: 2*TILE+8 },
+        { x: 6*TILE+8, y: 11*TILE+8 }
+    ];
+
+    health = 100;
+    collectedCoins = 0;
+    gameOver = false;
+    victory = false;
+    attackTimer = 0;
+    specialCooldown = 0;
+
+    document.getElementById("message").textContent =
+        "Explore the dungeon and defeat the enemies!";
+
+    updateStats();
+}
+
+function updateStats() {
+    document.getElementById("health").textContent = health;
+    document.getElementById("enemies").textContent =
+        enemies.length;
+    document.getElementById("coins").textContent =
+        collectedCoins;
+}
+
+function wallAt(x, y) {
+    const col = Math.floor(x / TILE);
+    const row = Math.floor(y / TILE);
+
+    if (row < 0 || row >= ROWS ||
+        col < 0 || col >= COLS) return true;
+
+    return map[row][col] === "#";
+}
+
+function canMove(x, y) {
+    const s = player.size;
+
+    return !wallAt(x, y) &&
+           !wallAt(x+s, y) &&
+           !wallAt(x, y+s) &&
+           !wallAt(x+s, y+s);
+}
+
+function movePlayer() {
+    if (gameOver || victory) return;
+
+    let dx = 0;
+    let dy = 0;
+
+    if (keys.ArrowUp || keys.w) {
+        dy = -player.speed;
+        player.direction = "up";
+    }
+
+    if (keys.ArrowDown || keys.s) {
+        dy = player.speed;
+        player.direction = "down";
+    }
+
+    if (keys.ArrowLeft || keys.a) {
+        dx = -player.speed;
+        player.direction = "left";
+    }
+
+    if (keys.ArrowRight || keys.d) {
+        dx = player.speed;
+        player.direction = "right";
+    }
+
+    if (canMove(player.x + dx, player.y)) {
+        player.x += dx;
+    }
+
+    if (canMove(player.x, player.y + dy)) {
+        player.y += dy;
+    }
+
+    // Collect coins.
+    coins = coins.filter(coin => {
+        if (distance(
+            player.x, player.y,
+            coin.x, coin.y
+        ) < 25) {
+            collectedCoins++;
+            document.getElementById("message").textContent =
+                "🪙 You collected a coin!";
+            return false;
+        }
+        return true;
+    });
+
+    // Find the dungeon exit.
+    const col = Math.floor((player.x + 12) / TILE);
+    const row = Math.floor((player.y + 12) / TILE);
+
+    if (map[row][col] === "E") {
+        if (enemies.length === 0) {
+            victory = true;
+            document.getElementById("message").textContent =
+                "🏆 DUNGEON CLEARED! Game Maker wins!";
+        } else {
+            document.getElementById("message").textContent =
+                "Defeat all enemies before exiting!";
+        }
+    }
+}
+
+function distance(x1, y1, x2, y2) {
+    return Math.hypot(x1 - x2, y1 - y2);
+}
+
+function attack() {
+    if (gameOver || victory) return;
+
+    attackTimer = 12;
+
+    let hit = false;
+
+    enemies.forEach(enemy => {
+        const d = distance(
+            player.x + 12,
+            player.y + 12,
+            enemy.x + 12,
+            enemy.y + 12
+        );
+
+        if (d < 65) {
+            enemy.hp--;
+            hit = true;
+        }
+    });
+
+    enemies = enemies.filter(enemy => enemy.hp > 0);
+
+    document.getElementById("message").textContent =
+        hit ? "⚔️ Game Maker landed an attack!" :
+        "⚔️ Attack! Move closer to an enemy.";
+
+    updateStats();
+}
+
+function specialAttack() {
+    if (gameOver || victory) return;
+
+    if (specialCooldown > 0) {
+        document.getElementById("message").textContent =
+            "Special attack is recharging!";
+        return;
+    }
+
+    specialCooldown = 180;
+
+    let hit = false;
+
+    enemies.forEach(enemy => {
+        const d = distance(
+            player.x + 12,
+            player.y + 12,
+            enemy.x + 12,
+            enemy.y + 12
+        );
+
+        if (d < 125) {
+            enemy.hp -= 2;
+            hit = true;
+        }
+    });
+
+    enemies = enemies.filter(enemy => enemy.hp > 0);
+
+    document.getElementById("message").textContent =
+        hit ? "⚡ CODE STRIKE! Special attack landed!" :
+        "⚡ CODE STRIKE! No enemies in range.";
+
+    updateStats();
+}
+
+function moveEnemies() {
+    if (gameOver || victory) return;
+
+    enemies.forEach(enemy => {
+        const dx = player.x - enemy.x;
+        const dy = player.y - enemy.y;
+        const d = Math.hypot(dx, dy);
+
+        if (d < 175 && d > 1) {
+            const speed = 0.65;
+
+            const nx = enemy.x + dx / d * speed;
+            const ny = enemy.y + dy / d * speed;
+
+            if (!wallAt(nx + 4, enemy.y + 4) &&
+                !wallAt(nx + 25, enemy.y + 25)) {
+                enemy.x = nx;
+            }
+
+            if (!wallAt(enemy.x + 4, ny + 4) &&
+                !wallAt(enemy.x + 25, ny + 25)) {
+                enemy.y = ny;
+            }
+        }
+
+        if (d < 30) {
+            health -= 0.15;
+
+            if (health <= 0) {
+                health = 0;
+                gameOver = true;
+
+                document.getElementById("message").textContent =
+                    "💔 Game Over! Restart the dungeon.";
+            }
+        }
+    });
+
+    updateStats();
+}
+
+function drawMap() {
+    for (let r = 0; r < ROWS; r++) {
+        for (let c = 0; c < COLS; c++) {
+            const x = c * TILE;
+            const y = r * TILE;
+
+            if (map[r][c] === "#") {
+                ctx.fillStyle = "#55515d";
+                ctx.fillRect(x, y, TILE, TILE);
+
+                ctx.strokeStyle = "#77717c";
+                ctx.strokeRect(x, y, TILE, TILE);
+            } else {
+                ctx.fillStyle = "#343442";
+                ctx.fillRect(x, y, TILE, TILE);
+
+                ctx.strokeStyle = "#41414e";
+                ctx.strokeRect(x, y, TILE, TILE);
+
+                if (map[r][c] === "E") {
+                    ctx.font = "25px Arial";
+                    ctx.fillText("🚪", x+3, y+25);
+                }
+            }
+        }
+    }
+}
+
+function drawPlayer() {
+    ctx.font = "27px Arial";
+    ctx.fillText("🧑🏾‍💻", player.x-3, player.y+25);
+
+    if (attackTimer > 0) {
+        ctx.strokeStyle = "#ffff44";
+        ctx.lineWidth = 4;
+        ctx.beginPath();
+        ctx.arc(
+            player.x+12,
+            player.y+12,
+            38,
+            0,
+            Math.PI*2
+        );
+        ctx.stroke();
+
+        attackTimer--;
+    }
+}
+
+function drawEnemies() {
+    enemies.forEach(enemy => {
+        ctx.font = "27px Arial";
+        ctx.fillText("👾", enemy.x-3, enemy.y+25);
+
+        ctx.fillStyle = "#222";
+        ctx.fillRect(enemy.x, enemy.y-8, 30, 5);
+
+        ctx.fillStyle = "#ff4242";
+        ctx.fillRect(
+            enemy.x,
+            enemy.y-8,
+            30 * enemy.hp / enemy.maxHp,
+            5
+        );
+    });
+}
+
+function drawCoins() {
+    coins.forEach(coin => {
+        ctx.font = "22px Arial";
+        ctx.fillText("🪙", coin.x, coin.y+20);
+    });
+}
+
+function gameLoop() {
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+    drawMap();
+    drawCoins();
+    drawEnemies();
+    drawPlayer();
+
+    if (!gameOver && !victory) {
+        movePlayer();
+        moveEnemies();
+
+        if (specialCooldown > 0) {
+            specialCooldown--;
+        }
+    }
+
+    if (gameOver || victory) {
+        ctx.fillStyle = "rgba(0,0,0,0.65)";
+        ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+        ctx.fillStyle = victory ? "#8cffaa" : "#ff7777";
+        ctx.font = "bold 32px Arial";
+        ctx.textAlign = "center";
+
+        ctx.fillText(
+            victory ? "DUNGEON CLEARED!" : "GAME OVER",
+            canvas.width/2,
+            canvas.height/2
+        );
+
+        ctx.textAlign = "left";
+    }
+
+    requestAnimationFrame(gameLoop);
+}
+
+// Keyboard controls.
+window.addEventListener("keydown", event => {
+    if ([
+        "ArrowUp", "ArrowDown",
+        "ArrowLeft", "ArrowRight", " "
+    ].includes(event.key)) {
+        event.preventDefault();
+    }
+
+    keys[event.key] = true;
+
+    if (event.key === " ") attack();
+    if (event.key.toLowerCase() === "x") specialAttack();
+});
+
+window.addEventListener("keyup", event => {
+    keys[event.key] = false;
+});
+
+// On-screen movement controls.
+document.querySelectorAll("[data-key]").forEach(button => {
+    const key = button.dataset.key;
+
+    button.addEventListener("pointerdown", event => {
+        event.preventDefault();
+        keys[key] = true;
+    });
+
+    ["pointerup", "pointerleave", "pointercancel"].forEach(type => {
+        button.addEventListener(type, () => {
+            keys[key] = false;
+        });
+    });
+});
+
+function restartGame() {
+    resetGame();
+}
+
+resetGame();
+gameLoop();
+
+</script>
+
+</body>
+</html>
+```
