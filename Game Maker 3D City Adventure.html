@@ -1,0 +1,318 @@
+# Game Maker: 3D City Adventure
+
+Save as `game-maker-3d-city.html`.
+
+```html
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Game Maker - 3D City Adventure</title>
+<style>
+body {
+  margin: 0;
+  background: #101820;
+  color: white;
+  font-family: Arial, sans-serif;
+  text-align: center;
+}
+h2 { color: #75ff85; margin: 10px; }
+canvas {
+  display: block;
+  width: 96%;
+  max-width: 1000px;
+  height: 68vh;
+  min-height: 350px;
+  margin: auto;
+  background: #9bd5ed;
+  border: 3px solid #45ec69;
+}
+.controls {
+  display: flex;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 7px;
+  margin: 10px;
+}
+button {
+  background: #176b35;
+  color: white;
+  border: 2px solid #8cff9c;
+  border-radius: 8px;
+  padding: 12px 16px;
+  font-weight: bold;
+  cursor: pointer;
+}
+button:hover { background: #25994c; }
+#status { color: #aaffb5; min-height: 24px; }
+</style>
+</head>
+<body>
+
+<h2>GAME MAKER: 3D CITY ADVENTURE</h2>
+<p>Explore the city! Walk, look around, and take a drive.</p>
+
+<canvas id="game" width="1000" height="600"></canvas>
+<div id="status">Welcome to Game Maker City!</div>
+
+<div class="controls">
+  <button onclick="press('w')">▲ Forward</button>
+  <button onclick="press('a')">◀ Left</button>
+  <button onclick="press('s')">▼ Back</button>
+  <button onclick="press('d')">Right ▶</button>
+  <button onclick="press('turnleft')">Turn Left</button>
+  <button onclick="press('turnright')">Turn Right</button>
+  <button onclick="toggleCar()">Enter / Exit Car</button>
+  <button onclick="resetGame()">Restart</button>
+</div>
+<p>Keyboard: WASD or arrow keys to move · Q/E to turn · C to enter or exit the car</p>
+
+<script>
+const canvas = document.getElementById("game");
+const ctx = canvas.getContext("2d");
+
+let player, car, buildings, cameraAngle, inCar, keys, message;
+
+function resetGame() {
+  player = { x: 0, z: 5, angle: 0 };
+  car = { x: 2, z: 7, angle: 0 };
+  cameraAngle = 0;
+  inCar = false;
+  keys = {};
+  message = "Welcome to Game Maker City!";
+  makeCity();
+  updateStatus();
+}
+
+function makeCity() {
+  buildings = [];
+  for (let x = -5; x <= 5; x++) {
+    for (let z = -8; z <= 8; z++) {
+      if (Math.abs(x) < 2) continue;
+      if (Math.abs(z) < 2) continue;
+      if ((x + z) % 2 === 0) {
+        buildings.push({
+          x: x * 5,
+          z: z * 5,
+          w: 3.2 + Math.random() * 1.2,
+          d: 3.2 + Math.random() * 1.2,
+          h: 5 + Math.random() * 12,
+          color: ["#718899","#a5a7a9","#657b86","#b5a18b","#697b69"][Math.floor(Math.random()*5)]
+        });
+      }
+    }
+  }
+}
+
+function updateStatus() {
+  document.getElementById("status").textContent =
+    message + (inCar ? " | Driving mode" : " | Walking mode");
+}
+function press(k) {
+  if (k === "turnleft") player.angle -= .25;
+  else if (k === "turnright") player.angle += .25;
+  else move(k);
+}
+function toggleCar() {
+  if (!inCar && Math.hypot(player.x-car.x,player.z-car.z)<5) {
+    inCar = true;
+    message = "Game Maker entered the car!";
+  } else if (inCar) {
+    player.x = car.x;
+    player.z = car.z;
+    player.angle = car.angle;
+    inCar = false;
+    message = "Game Maker stepped out of the car.";
+  } else {
+    message = "Walk closer to the car first.";
+  }
+  updateStatus();
+}
+function move(k) {
+  let actor = inCar ? car : player;
+  let speed = inCar ? .8 : .35;
+  if (k === "a" || k === "arrowleft") actor.angle -= .12;
+  if (k === "d" || k === "arrowright") actor.angle += .12;
+  if (k === "w" || k === "arrowup") {
+    actor.x += Math.sin(actor.angle)*speed;
+    actor.z -= Math.cos(actor.angle)*speed;
+  }
+  if (k === "s" || k === "arrowdown") {
+    actor.x -= Math.sin(actor.angle)*speed;
+    actor.z += Math.cos(actor.angle)*speed;
+  }
+  actor.x = Math.max(-24,Math.min(24,actor.x));
+  actor.z = Math.max(-39,Math.min(39,actor.z));
+}
+function keyDown(e) {
+  let k = e.key.toLowerCase();
+  if (["arrowup","arrowdown","arrowleft","arrowright"," "].includes(k)) e.preventDefault();
+  keys[k] = true;
+  if (k === "c") toggleCar();
+}
+function keyUp(e) { keys[e.key.toLowerCase()] = false; }
+window.addEventListener("keydown",keyDown);
+window.addEventListener("keyup",keyUp);
+
+function project(x,z,y=0) {
+  const actor = inCar ? car : player;
+  let dx=x-actor.x, dz=z-actor.z;
+  let a=actor.angle;
+  let forward=dx*Math.sin(a)-dz*Math.cos(a);
+  let side=dx*Math.cos(a)+dz*Math.sin(a);
+  if (forward < .5) return null;
+  let scale=390/forward;
+  return {
+    x:500+side*scale,
+    y:340-y*scale+forward*2,
+    s:scale
+  };
+}
+function drawSky() {
+  let g=ctx.createLinearGradient(0,0,0,600);
+  g.addColorStop(0,"#70c7ef");
+  g.addColorStop(.55,"#d6edfa");
+  g.addColorStop(1,"#667b60");
+  ctx.fillStyle=g;
+  ctx.fillRect(0,0,1000,600);
+  ctx.fillStyle="#fff3a8";
+  ctx.beginPath(); ctx.arc(850,90,42,0,Math.PI*2); ctx.fill();
+}
+function drawRoad() {
+  ctx.fillStyle="#52665a";
+  ctx.fillRect(0,330,1000,270);
+  ctx.fillStyle="#32383e";
+  ctx.beginPath();
+  ctx.moveTo(390,330); ctx.lineTo(610,330);
+  ctx.lineTo(1000,600); ctx.lineTo(0,600);
+  ctx.closePath(); ctx.fill();
+
+  ctx.strokeStyle="#f7e58a";
+  ctx.lineWidth=5;
+  ctx.setLineDash([35,30]);
+  ctx.beginPath(); ctx.moveTo(500,330); ctx.lineTo(500,600); ctx.stroke();
+  ctx.setLineDash([]);
+
+  ctx.fillStyle="#b8b9b4";
+  ctx.beginPath();
+  ctx.moveTo(330,330); ctx.lineTo(390,330);
+  ctx.lineTo(0,600); ctx.lineTo(0,600); ctx.closePath(); ctx.fill();
+  ctx.beginPath();
+  ctx.moveTo(610,330); ctx.lineTo(670,330);
+  ctx.lineTo(1000,600); ctx.lineTo(1000,600); ctx.closePath(); ctx.fill();
+}
+function drawBuilding(b) {
+  let p=project(b.x,b.z,b.h);
+  let base=project(b.x,b.z,0);
+  if (!p || !base) return;
+  let width=Math.max(5,b.w*base.s);
+  let height=Math.max(5,b.h*base.s);
+  let x=base.x-width/2;
+  let y=base.y-height;
+  if(x+width<0||x>1000||y>600||y+height<0) return;
+
+  ctx.fillStyle="#344a57";
+  ctx.fillRect(x+width*.15,y,width*.85,height);
+  ctx.fillStyle=b.color;
+  ctx.beginPath();
+  ctx.moveTo(x,y+height*.12);
+  ctx.lineTo(x+width*.15,y);
+  ctx.lineTo(x+width,y);
+  ctx.lineTo(x+width,y+height);
+  ctx.lineTo(x,y+height);
+  ctx.closePath(); ctx.fill();
+
+  // Windows
+  ctx.fillStyle="#b9e9fa";
+  let rows=Math.min(8,Math.floor(height/22));
+  for(let r=0;r<rows;r++) {
+    for(let c=0;c<3;c++) {
+      let wx=x+width*(.15+c*.27)+5;
+      let wy=y+12+r*22;
+      if(wx<x+width-5) ctx.fillRect(wx,wy,Math.max(2,width*.11),Math.max(3,Math.min(12,height*.035)));
+    }
+  }
+  ctx.fillStyle="#283b45";
+  ctx.fillRect(x+width*.38,y+height*.78,width*.24,height*.22);
+}
+function drawCity() {
+  let visible=buildings.map(b=>({b,d:Math.hypot(b.x-(inCar?car.x:player.x),b.z-(inCar?car.z:player.z))}))
+    .sort((a,b)=>b.d-a.d);
+  visible.forEach(o=>drawBuilding(o.b));
+}
+function drawHero() {
+  ctx.save();
+  ctx.translate(500,390);
+  ctx.fillStyle="rgba(0,0,0,.3)";
+  ctx.beginPath(); ctx.ellipse(0,0,20,7,0,0,Math.PI*2); ctx.fill();
+  ctx.fillStyle="#c9b99c";
+  ctx.fillRect(-12,-45,10,42); ctx.fillRect(3,-45,10,42);
+  ctx.fillStyle="white";
+  ctx.fillRect(-14,-5,14,7); ctx.fillRect(2,-5,14,7);
+  ctx.fillStyle="#1479df";
+  ctx.fillRect(-18,-83,36,40);
+  ctx.fillStyle="#854d30";
+  ctx.beginPath(); ctx.arc(0,-96,14,0,Math.PI*2); ctx.fill();
+  ctx.fillStyle="#17120f"; ctx.fillRect(-13,-109,26,6);
+  ctx.restore();
+}
+function drawCar() {
+  let p=project(car.x,car.z);
+  if(!p) return;
+  let s=Math.max(.3,p.s/150);
+  ctx.save();
+  ctx.translate(p.x,p.y);
+  ctx.scale(s,s);
+  ctx.fillStyle="#e83d3d";
+  ctx.fillRect(-45,-22,90,24);
+  ctx.fillStyle="#a9e5f7";
+  ctx.fillRect(-25,-42,50,22);
+  ctx.fillStyle="#202020";
+  ctx.beginPath(); ctx.arc(-28,3,10,0,Math.PI*2); ctx.arc(28,3,10,0,Math.PI*2); ctx.fill();
+  ctx.restore();
+}
+function draw() {
+  drawSky();
+  drawRoad();
+  drawCity();
+  drawCar();
+  if(!inCar) drawHero();
+  else {
+    ctx.fillStyle="white";
+    ctx.font="bold 18px Arial";
+    ctx.textAlign="center";
+    ctx.fillText("DRIVING",500,550);
+  }
+  ctx.fillStyle="white";
+  ctx.font="bold 17px Arial";
+  ctx.textAlign="left";
+  ctx.fillText("GAME MAKER CITY",18,30);
+  ctx.fillText("Explore the city streets!",18,55);
+}
+function loop() {
+  if(keys["w"]||keys["arrowup"]) move("w");
+  if(keys["s"]||keys["arrowdown"]) move("s");
+  if(keys["a"]||keys["arrowleft"]) move("a");
+  if(keys["d"]||keys["arrowright"]) move("d");
+  if(keys["q"]) (inCar?car:player).angle-=.035;
+  if(keys["e"]) (inCar?car:player).angle+=.035;
+  draw();
+  requestAnimationFrame(loop);
+}
+resetGame();
+loop();
+</script>
+</body>
+</html>
+```
+
+## How to play
+
+1. Open Notepad++.
+2. Paste all the code.
+3. Save as `game-maker-3d-city.html`.
+4. Choose **All types** when saving.
+5. Open the HTML file in your browser.
+
+**Controls:** WASD or arrow keys to move, Q/E to turn, and C to enter or exit the car. Use the on-screen buttons too.
