@@ -1,0 +1,413 @@
+# Game Maker: Eternal Engine – Game Bio Boss Battle
+
+Save this file as `game-maker-eternal-engine.html`.
+
+```html
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Game Maker - Eternal Engine</title>
+<style>
+* { box-sizing: border-box; }
+body {
+  margin: 0;
+  background: #07110b;
+  color: white;
+  font-family: Arial, sans-serif;
+  text-align: center;
+  overflow: hidden;
+}
+h2 { margin: 8px; color: #70ff83; }
+#game {
+  display: block;
+  width: 100%;
+  max-width: 1000px;
+  height: 68vh;
+  min-height: 360px;
+  margin: auto;
+  background: #101b19;
+  border: 3px solid #39e65b;
+}
+.hud {
+  width: min(1000px, 96%);
+  margin: 8px auto;
+  display: flex;
+  justify-content: space-around;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.meter {
+  width: 220px;
+  background: #333;
+  border: 1px solid white;
+  height: 19px;
+  border-radius: 10px;
+  overflow: hidden;
+}
+.fill { height: 100%; transition: width .15s; }
+#playerBar { background: #35e65c; width: 100%; }
+#bossBar { background: #e53939; width: 100%; }
+.controls {
+  display: flex;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 7px;
+  margin: 8px;
+}
+button {
+  background: #145c2a;
+  color: white;
+  border: 2px solid #76ff8b;
+  border-radius: 8px;
+  padding: 11px 15px;
+  font-weight: bold;
+  cursor: pointer;
+}
+button:hover { background: #218c3e; }
+#message { color: #aaffb5; min-height: 22px; }
+small { color: #c9d9cc; }
+</style>
+</head>
+<body>
+
+<h2>GAME MAKER: ETERNAL ENGINE</h2>
+<div><b>Boss Battle: GAME BIO</b></div>
+
+<div class="hud">
+  <div>
+    <b>GAME MAKER</b>
+    <div class="meter"><div class="fill" id="playerBar"></div></div>
+    <small id="playerHP">100 HP</small>
+  </div>
+  <div>
+    <b>GAME BIO</b>
+    <div class="meter"><div class="fill" id="bossBar"></div></div>
+    <small id="bossHP">200 HP</small>
+  </div>
+</div>
+
+<canvas id="game" width="1000" height="600"></canvas>
+
+<div id="message">Enter the Eternal Engine and face Game Bio!</div>
+
+<div class="controls">
+  <button onclick="setKey('w',true)">▲ Forward</button>
+  <button onclick="setKey('a',true)">◀ Left</button>
+  <button onclick="setKey('s',true)">▼ Back</button>
+  <button onclick="setKey('d',true)">Right ▶</button>
+  <button onclick="jump()">JUMP</button>
+  <button onclick="attack()">CODE STRIKE</button>
+  <button onclick="lightning()">LIGHTNING STRIKE</button>
+  <button onclick="shield()">FIRE SHIELD</button>
+  <button onclick="restart()">RESTART</button>
+</div>
+<small>Keyboard: WASD or arrow keys to move · Space to jump · J to attack · K for Lightning Strike · L for Fire Shield</small>
+
+<script>
+const canvas = document.getElementById("game");
+const ctx = canvas.getContext("2d");
+
+let keys = {};
+let player, boss, camera, effects, gameOver, won, frame;
+
+function restart() {
+  player = { x: 0, z: 5, hp: 100, jump: 0, vy: 0, attack: 0,
+             shield: 0, cooldown: 0, facing: 0 };
+  boss = { x: 0, z: -9, hp: 200, attack: 0, cooldown: 90 };
+  camera = 0;
+  effects = [];
+  gameOver = false;
+  won = false;
+  frame = 0;
+  say("Game Maker has entered the Eternal Engine!");
+  updateHUD();
+}
+function say(t) { document.getElementById("message").textContent = t; }
+function setKey(k,v) { keys[k] = v; }
+window.addEventListener("keydown", e => {
+  const k = e.key.toLowerCase();
+  keys[k] = true;
+  if (k === " ") { e.preventDefault(); jump(); }
+  if (k === "j") attack();
+  if (k === "k") lightning();
+  if (k === "l") shield();
+});
+window.addEventListener("keyup", e => keys[e.key.toLowerCase()] = false);
+
+function jump() {
+  if (!gameOver && player.jump === 0) {
+    player.vy = 9;
+    say("Game Maker jumps!");
+  }
+}
+function attack() {
+  if (gameOver || player.cooldown > 0) return;
+  player.attack = 16;
+  player.cooldown = 25;
+  effects.push({type:"strike",x:player.x,z:player.z-1.5,life:16});
+  if (distance() < 4) damageBoss(18);
+  say("CODE STRIKE!");
+}
+function lightning() {
+  if (gameOver || player.cooldown > 0) return;
+  player.cooldown = 55;
+  effects.push({type:"lightning",x:boss.x,z:boss.z,life:24});
+  if (distance() < 11) damageBoss(28);
+  say("LIGHTNING STRIKE!");
+}
+function shield() {
+  if (gameOver) return;
+  player.shield = 100;
+  say("FIRE SHIELD activated!");
+}
+function damageBoss(amount) {
+  boss.hp = Math.max(0,boss.hp-amount);
+  updateHUD();
+  if (boss.hp === 0) {
+    won = true;
+    gameOver = true;
+    say("VICTORY! Game Maker defeated Game Bio in the Eternal Engine!");
+  }
+}
+function damagePlayer(amount) {
+  if (player.shield > 0) return;
+  player.hp = Math.max(0,player.hp-amount);
+  updateHUD();
+  if (player.hp === 0) {
+    gameOver = true;
+    say("Game Maker has been defeated. Press RESTART to try again.");
+  }
+}
+function distance() {
+  return Math.hypot(player.x-boss.x,player.z-boss.z);
+}
+function updateHUD() {
+  document.getElementById("playerBar").style.width = player.hp+"%";
+  document.getElementById("bossBar").style.width = (boss.hp/2)+"%";
+  document.getElementById("playerHP").textContent = player.hp+" HP";
+  document.getElementById("bossHP").textContent = boss.hp+" HP";
+}
+
+// Perspective projection: objects farther away appear smaller.
+function project(x,z,y=0) {
+  const depth = Math.max(2,z+camera+13);
+  const scale = 430/depth;
+  return {
+    x: 500 + x*scale,
+    y: 350 - y*scale + (z-camera)*15,
+    s: scale
+  };
+}
+function polygon(points,color) {
+  ctx.fillStyle=color;
+  ctx.beginPath();
+  points.forEach((p,i)=>i?ctx.lineTo(p.x,p.y):ctx.moveTo(p.x,p.y));
+  ctx.closePath();
+  ctx.fill();
+}
+function drawFloor() {
+  polygon([{x:0,y:260},{x:1000,y:260},{x:1000,y:600},{x:0,y:600}],"#263d35");
+  for(let z=-18;z<=12;z+=2) {
+    let a=project(-12,z), b=project(12,z);
+    ctx.strokeStyle="#426d55"; ctx.lineWidth=1;
+    ctx.beginPath(); ctx.moveTo(a.x,a.y); ctx.lineTo(b.x,b.y); ctx.stroke();
+  }
+  for(let x=-12;x<=12;x+=2) {
+    let a=project(x,-18), b=project(x,12);
+    ctx.strokeStyle="#426d55";
+    ctx.beginPath(); ctx.moveTo(a.x,a.y); ctx.lineTo(b.x,b.y); ctx.stroke();
+  }
+}
+function drawPillar(x,z) {
+  let p=project(x,z);
+  let w=30*p.s/20, h=115*p.s/20;
+  ctx.fillStyle="#52636a";
+  ctx.fillRect(p.x-w/2,p.y-h,w,h);
+  ctx.fillStyle="#8cabb0";
+  ctx.fillRect(p.x-w/2,p.y-h,w,8*p.s/20);
+  ctx.fillStyle="#20e5a0";
+  ctx.fillRect(p.x-w/2+4,p.y-h+15,w-8,5);
+}
+function drawHero() {
+  let p=project(player.x,player.z,player.jump);
+  let s=Math.max(.45,p.s/22);
+  ctx.save();
+  ctx.translate(p.x,p.y);
+  ctx.scale(s,s);
+  // Shadow
+  ctx.fillStyle="rgba(0,0,0,.35)";
+  ctx.beginPath(); ctx.ellipse(0,5,23,8,0,0,Math.PI*2); ctx.fill();
+  // Legs and shoes
+  ctx.fillStyle="#c7b99b";
+  ctx.fillRect(-13,-28,10,28); ctx.fillRect(4,-28,10,28);
+  ctx.fillStyle="white";
+  ctx.fillRect(-15,-5,13,7); ctx.fillRect(3,-5,13,7);
+  // Blue shirt
+  ctx.fillStyle="#1675e8";
+  ctx.fillRect(-20,-70,40,43);
+  // Head
+  ctx.fillStyle="#874b2c";
+  ctx.beginPath(); ctx.arc(0,-83,15,0,Math.PI*2); ctx.fill();
+  // Hair
+  ctx.fillStyle="#17120e";
+  ctx.fillRect(-14,-99,28,7);
+  // Battle Arm
+  ctx.fillStyle="#e8e8e8";
+  ctx.fillRect(16,-65,13,32);
+  ctx.fillStyle="#e33232";
+  ctx.fillRect(17,-62,11,9);
+  if(player.shield>0) {
+    ctx.strokeStyle="#ff9d27"; ctx.lineWidth=5;
+    ctx.beginPath(); ctx.arc(0,-45,43,0,Math.PI*2); ctx.stroke();
+  }
+  if(player.attack>0) {
+    ctx.strokeStyle="#70faff"; ctx.lineWidth=7;
+    ctx.beginPath(); ctx.arc(30,-50,38,-1.1,1.1); ctx.stroke();
+  }
+  ctx.restore();
+}
+function drawBoss() {
+  let p=project(boss.x,boss.z);
+  let s=Math.max(.45,p.s/24);
+  ctx.save(); ctx.translate(p.x,p.y); ctx.scale(s,s);
+  ctx.fillStyle="rgba(0,0,0,.35)";
+  ctx.beginPath(); ctx.ellipse(0,5,48,12,0,0,Math.PI*2); ctx.fill();
+  // Game Bio armor
+  ctx.fillStyle="#51227f";
+  ctx.fillRect(-40,-110,80,100);
+  ctx.fillStyle="#a52cce";
+  polygon([{x:-40,y:-110},{x:0,y:-145},{x:40,y:-110}],"#a52cce");
+  ctx.fillStyle="#20202a";
+  ctx.fillRect(-34,-145,68,38);
+  // Glowing eyes
+  ctx.fillStyle="#ff3b4e";
+  ctx.fillRect(-23,-132,14,8);
+  ctx.fillRect(9,-132,14,8);
+  // Armor details
+  ctx.fillStyle="#54f3d1";
+  ctx.fillRect(-7,-103,14,38);
+  ctx.fillStyle="#29223b";
+  ctx.fillRect(-31,-10,23,13); ctx.fillRect(9,-10,23,13);
+  // Arms
+  ctx.fillStyle="#6e339c";
+  ctx.fillRect(-58,-102,18,65); ctx.fillRect(40,-102,18,65);
+  if(boss.attack>0) {
+    ctx.strokeStyle="#ff354d"; ctx.lineWidth=8;
+    ctx.beginPath(); ctx.arc(0,-75,70,0,Math.PI*2); ctx.stroke();
+  }
+  ctx.restore();
+  ctx.fillStyle="white"; ctx.font="bold 17px Arial";
+  ctx.textAlign="center";
+  ctx.fillText("GAME BIO",p.x,p.y-175*s);
+}
+function drawEffects() {
+  effects.forEach(e=>{
+    let p=project(e.x,e.z);
+    ctx.save();
+    if(e.type==="strike") {
+      ctx.strokeStyle="#62faff"; ctx.lineWidth=8;
+      ctx.beginPath(); ctx.arc(p.x,p.y-30,45,0,Math.PI*2); ctx.stroke();
+    } else if(e.type==="lightning") {
+      ctx.strokeStyle="#fff36b"; ctx.lineWidth=8;
+      ctx.beginPath(); ctx.moveTo(p.x-35,0); ctx.lineTo(p.x+10,p.y-100);
+      ctx.lineTo(p.x-5,p.y-60); ctx.lineTo(p.x+40,p.y-150); ctx.stroke();
+    } else {
+      ctx.fillStyle="#e84a35";
+      ctx.beginPath(); ctx.arc(p.x,p.y-25,30,0,Math.PI*2); ctx.fill();
+    }
+    ctx.restore();
+  });
+}
+function drawBackground() {
+  let g=ctx.createLinearGradient(0,0,0,600);
+  g.addColorStop(0,"#101b39"); g.addColorStop(.55,"#172b32");
+  g.addColorStop(1,"#263d35");
+  ctx.fillStyle=g; ctx.fillRect(0,0,1000,600);
+  // Distant engine machinery
+  for(let i=0;i<9;i++) {
+    let x=40+i*115;
+    ctx.fillStyle="#273e4c"; ctx.fillRect(x,75,35,190);
+    ctx.fillStyle="#20d8a0"; ctx.fillRect(x+12,95,9,120);
+  }
+  ctx.fillStyle="#b8ffdf"; ctx.font="bold 22px Arial";
+  ctx.textAlign="center"; ctx.fillText("ETERNAL ENGINE",500,35);
+}
+function update() {
+  if(gameOver) return;
+  frame++;
+  let speed=.13;
+  if(keys["w"]||keys["arrowup"]) player.z-=speed;
+  if(keys["s"]||keys["arrowdown"]) player.z+=speed;
+  if(keys["a"]||keys["arrowleft"]) player.x-=speed;
+  if(keys["d"]||keys["arrowright"]) player.x+=speed;
+  player.x=Math.max(-8,Math.min(8,player.x));
+  player.z=Math.max(-4,Math.min(11,player.z));
+  camera+=(player.z-camera-3)*.035;
+
+  if(player.vy!==0 || player.jump>0) {
+    player.jump+=player.vy;
+    player.vy-=.45;
+    if(player.jump<=0) { player.jump=0; player.vy=0; }
+  }
+  if(player.cooldown>0) player.cooldown--;
+  if(player.attack>0) player.attack--;
+  if(player.shield>0) player.shield--;
+
+  // Game Bio follows Game Maker and launches a boss attack.
+  boss.x+=(player.x-boss.x)*.009;
+  boss.z+=(player.z-5-boss.z)*.004;
+  boss.cooldown--;
+  if(boss.cooldown<=0) {
+    boss.attack=25;
+    boss.cooldown=105;
+    effects.push({type:"boss",x:player.x,z:player.z,life:20});
+    if(distance()<5) damagePlayer(12);
+    say("Game Bio uses an energy pulse!");
+  }
+  if(boss.attack>0) boss.attack--;
+
+  effects.forEach(e=>e.life--);
+  effects=effects.filter(e=>e.life>0);
+}
+function render() {
+  drawBackground();
+  drawFloor();
+  drawPillar(-8,-5); drawPillar(8,-5);
+  drawPillar(-8,4); drawPillar(8,4);
+  drawBoss();
+  drawEffects();
+  drawHero();
+  if(gameOver) {
+    ctx.fillStyle="rgba(0,0,0,.65)";
+    ctx.fillRect(0,0,1000,600);
+    ctx.fillStyle=won?"#83ff9c":"#ff7474";
+    ctx.font="bold 42px Arial";
+    ctx.textAlign="center";
+    ctx.fillText(won?"GAME BIO DEFEATED!":"GAME OVER",500,280);
+    ctx.fillStyle="white"; ctx.font="22px Arial";
+    ctx.fillText(won?"ETERNAL ENGINE CLEARED":"Press RESTART to try again",500,325);
+  }
+}
+function loop() {
+  update();
+  render();
+  requestAnimationFrame(loop);
+}
+restart();
+loop();
+</script>
+</body>
+</html>
+```
+
+## How to play
+
+1. Open Notepad++.
+2. Paste the complete code.
+3. Save as `game-maker-eternal-engine.html`.
+4. Choose **All types** when saving.
+5. Open the saved file in your web browser.
+
+**Combat controls:** Move with WASD or arrow keys. Press J for Code Strike, K for Lightning Strike, L for Fire Shield, and Space to jump.
