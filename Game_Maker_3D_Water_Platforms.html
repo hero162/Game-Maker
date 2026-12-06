@@ -1,0 +1,458 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Game Maker - 3D Water Platform Adventure</title>
+<style>
+  body { margin:0; overflow:hidden; background:#001d35; font-family:Arial,sans-serif; }
+  canvas { display:block; }
+  #hud {
+    position:absolute; top:12px; left:12px; color:white;
+    background:#001a2ddd; padding:12px 16px;
+    border:2px solid #35d9ff; border-radius:10px;
+    line-height:1.6; min-width:210px;
+  }
+  #message {
+    position:absolute; top:15px; left:50%; transform:translateX(-50%);
+    color:white; background:#002d49dd; padding:12px 20px;
+    border-radius:10px; font-weight:bold; text-align:center;
+  }
+  #help {
+    position:absolute; bottom:12px; left:12px; color:white;
+    background:#001a2ddd; padding:10px 14px;
+    border-radius:8px; line-height:1.5;
+  }
+</style>
+</head>
+<body>
+<div id="hud">
+  <b>GAME MAKER</b><br>
+  Health: <span id="health">100</span><br>
+  Energy: <span id="energy">100</span><br>
+  Platform: <span id="platform">Start</span><br>
+  Checkpoint: <span id="checkpoint">Start</span>
+</div>
+<div id="message">Reach the final platform!</div>
+<div id="help">
+  WASD / Arrows: Move<br>
+  SPACE: Jump / Double Jump<br>
+  J: Combat Attack<br>
+  K: Special Energy Attack<br>
+  R: Restart
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.min.js"></script>
+<script>
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0x65c8ed);
+scene.fog = new THREE.Fog(0x65c8ed, 35, 110);
+
+const camera = new THREE.PerspectiveCamera(
+  65, window.innerWidth/window.innerHeight, 0.1, 200
+);
+
+const renderer = new THREE.WebGLRenderer({antialias:true});
+renderer.setSize(window.innerWidth, window.innerHeight);
+renderer.setPixelRatio(Math.min(window.devicePixelRatio,2));
+renderer.shadowMap.enabled = true;
+document.body.appendChild(renderer.domElement);
+
+scene.add(new THREE.HemisphereLight(0xffffff,0x285477,2));
+
+const sun = new THREE.DirectionalLight(0xffffff,2);
+sun.position.set(10,25,15);
+sun.castShadow = true;
+scene.add(sun);
+
+// Ocean
+const ocean = new THREE.Mesh(
+  new THREE.PlaneGeometry(300,300),
+  new THREE.MeshStandardMaterial({
+    color:0x087db5, roughness:0.3, metalness:0.15
+  })
+);
+ocean.rotation.x=-Math.PI/2;
+ocean.position.y=-2.2;
+scene.add(ocean);
+
+// Water decorations
+for(let i=0;i<100;i++){
+  const ripple = new THREE.Mesh(
+    new THREE.CircleGeometry(0.25+Math.random()*0.6,16),
+    new THREE.MeshBasicMaterial({
+      color:0x8beaff, transparent:true, opacity:0.35
+    })
+  );
+  ripple.rotation.x=-Math.PI/2;
+  ripple.position.set(
+    (Math.random()-0.5)*100,
+    -2.12,
+    (Math.random()-0.5)*100
+  );
+  scene.add(ripple);
+}
+
+// Platforms
+const platforms = [
+  {x:0,z:12,w:10,d:9,y:0,name:"Start"},
+  {x:0,z:2,w:5.5,d:5.5,y:0.6,name:"Platform 1"},
+  {x:5,z:-6,w:5,d:5,y:1.1,name:"Platform 2"},
+  {x:10,z:-14,w:5,d:5,y:0.8,name:"Checkpoint 1",cp:1},
+  {x:4,z:-22,w:5,d:5,y:1.4,name:"Platform 4"},
+  {x:-3,z:-30,w:5,d:5,y:1,name:"Platform 5"},
+  {x:-8,z:-38,w:6,d:6,y:1.5,name:"Checkpoint 2",cp:2},
+  {x:0,z:-47,w:7,d:7,y:1.1,name:"Finish"}
+];
+
+const platformMeshes=[];
+
+platforms.forEach((p,i)=>{
+  const material = new THREE.MeshStandardMaterial({
+    color: p.cp ? 0x20d5a0 : (i===7 ? 0xffd447 : 0x269bca),
+    roughness:0.5
+  });
+  const mesh=new THREE.Mesh(
+    new THREE.BoxGeometry(p.w,0.65,p.d),material
+  );
+  mesh.position.set(p.x,p.y,p.z);
+  mesh.castShadow=true;
+  mesh.receiveShadow=true;
+  scene.add(mesh);
+  platformMeshes.push(mesh);
+
+  const trim=new THREE.Mesh(
+    new THREE.BoxGeometry(p.w+0.12,0.12,p.d+0.12),
+    new THREE.MeshStandardMaterial({color:0xb9f5ff})
+  );
+  trim.position.set(p.x,p.y+0.36,p.z);
+  scene.add(trim);
+});
+
+// Game Maker character
+const player=new THREE.Group();
+scene.add(player);
+
+const blue=new THREE.MeshStandardMaterial({color:0x1267ff});
+const khaki=new THREE.MeshStandardMaterial({color:0xb5a16b});
+const skin=new THREE.MeshStandardMaterial({color:0x8b5738});
+const white=new THREE.MeshStandardMaterial({color:0xffffff});
+
+function part(geometry,material,x,y,z){
+  const m=new THREE.Mesh(geometry,material);
+  m.position.set(x,y,z);
+  m.castShadow=true;
+  player.add(m);
+  return m;
+}
+
+part(new THREE.BoxGeometry(0.8,1,0.42),blue,0,1.15,0);
+part(new THREE.SphereGeometry(0.34,20,16),skin,0,1.95,0);
+part(new THREE.BoxGeometry(0.3,0.65,0.35),khaki,-0.23,0.35,0);
+part(new THREE.BoxGeometry(0.3,0.65,0.35),khaki,0.23,0.35,0);
+part(new THREE.BoxGeometry(0.32,0.13,0.4),white,-0.23,0.02,0);
+part(new THREE.BoxGeometry(0.32,0.13,0.4),white,0.23,0.02,0);
+part(new THREE.BoxGeometry(0.22,0.75,0.25),blue,-0.53,1.15,0);
+part(new THREE.BoxGeometry(0.22,0.75,0.25),blue,0.53,1.15,0);
+
+player.position.set(0,0.325,12);
+
+// Enemies
+const enemies=[];
+function makeEnemy(x,y,z,platformIndex){
+  const enemy=new THREE.Group();
+  const body=new THREE.Mesh(
+    new THREE.SphereGeometry(0.55,18,16),
+    new THREE.MeshStandardMaterial({color:0x9d32d8})
+  );
+  body.position.y=0.65;
+  enemy.add(body);
+
+  const eyeMat=new THREE.MeshStandardMaterial({color:0xff3333});
+  for(let side of [-1,1]){
+    const eye=new THREE.Mesh(
+      new THREE.SphereGeometry(0.1,12,10),eyeMat
+    );
+    eye.position.set(side*0.2,0.8,0.43);
+    enemy.add(eye);
+  }
+
+  enemy.position.set(x,y,z);
+  scene.add(enemy);
+  enemies.push({
+    mesh:enemy,
+    platformIndex,
+    hp:3,
+    direction:1,
+    cooldown:0
+  });
+}
+
+makeEnemy(5,1.425,-6,2);
+makeEnemy(10,1.125,-14,3);
+makeEnemy(-3,1.325,-30,5);
+
+// Finish marker
+const goal=new THREE.Mesh(
+  new THREE.TorusGeometry(1.2,0.16,12,32),
+  new THREE.MeshStandardMaterial({
+    color:0xffe34f,emissive:0x664400
+  })
+);
+goal.position.set(0,3,-47);
+scene.add(goal);
+
+// Player state
+let velocityY=0;
+let jumps=0;
+let health=100;
+let energy=100;
+let currentCheckpoint=0;
+let attackCooldown=0;
+let specialCooldown=0;
+let gameOver=false;
+let won=false;
+let lastPlatform="Start";
+
+const respawns=[
+  new THREE.Vector3(0,0.325,12),
+  new THREE.Vector3(10,1.125,-14),
+  new THREE.Vector3(-8,1.825,-38)
+];
+
+const keys={};
+window.addEventListener("keydown",e=>{
+  const k=e.key.toLowerCase();
+  if([" ","arrowup","arrowdown","arrowleft","arrowright"].includes(k))
+    e.preventDefault();
+
+  if(!keys[k]){
+    if(k===" " && !gameOver && !won && jumps<2){
+      velocityY=jumps===0?9.5:8.2;
+      jumps++;
+    }
+    if(k==="j") attack();
+    if(k==="k") specialAttack();
+    if(k==="r") restart();
+  }
+  keys[k]=true;
+});
+window.addEventListener("keyup",e=>{
+  keys[e.key.toLowerCase()]=false;
+});
+
+// Combat attack
+function attack(){
+  if(attackCooldown>0 || gameOver || won) return;
+  attackCooldown=0.45;
+
+  enemies.forEach(e=>{
+    const dx=e.mesh.position.x-player.position.x;
+    const dz=e.mesh.position.z-player.position.z;
+    const dy=Math.abs(e.mesh.position.y-player.position.y);
+    if(Math.hypot(dx,dz)<2.2 && dy<2.5){
+      e.hp--;
+      if(e.hp<=0){
+        scene.remove(e.mesh);
+        e.dead=true;
+        energy=Math.min(100,energy+15);
+      }
+    }
+  });
+}
+
+// Special energy attack
+function specialAttack(){
+  if(energy<30 || specialCooldown>0 || gameOver || won) return;
+  energy-=30;
+  specialCooldown=1.2;
+
+  const blast=new THREE.Mesh(
+    new THREE.SphereGeometry(2.3,20,16),
+    new THREE.MeshBasicMaterial({
+      color:0x55eaff,transparent:true,opacity:0.45
+    })
+  );
+  blast.position.copy(player.position);
+  blast.position.y+=1;
+  scene.add(blast);
+
+  setTimeout(()=>scene.remove(blast),300);
+
+  enemies.forEach(e=>{
+    const d=e.mesh.position.distanceTo(player.position);
+    if(d<5){
+      e.hp-=3;
+      if(e.hp<=0){
+        scene.remove(e.mesh);
+        e.dead=true;
+        energy=Math.min(100,energy+15);
+      }
+    }
+  });
+}
+
+function restart(){
+  health=100;
+  energy=100;
+  currentCheckpoint=0;
+  player.position.copy(respawns[0]);
+  velocityY=0;
+  jumps=0;
+  gameOver=false;
+  won=false;
+  enemies.forEach(e=>{
+    if(e.dead){
+      e.dead=false;
+      e.hp=3;
+      scene.add(e.mesh);
+    }else{
+      e.hp=3;
+    }
+  });
+  document.getElementById("message").textContent=
+    "Reach the final platform!";
+}
+
+function respawn(){
+  health-=15;
+  if(health<=0){
+    gameOver=true;
+    document.getElementById("message").textContent=
+      "Game Over! Press R to restart.";
+    return;
+  }
+  player.position.copy(respawns[currentCheckpoint]);
+  velocityY=0;
+  jumps=0;
+}
+
+// Main game loop
+const clock=new THREE.Clock();
+
+function update(){
+  requestAnimationFrame(update);
+  const dt=Math.min(clock.getDelta(),0.04);
+
+  if(!gameOver && !won){
+    attackCooldown=Math.max(0,attackCooldown-dt);
+    specialCooldown=Math.max(0,specialCooldown-dt);
+
+    // Movement
+    let moveX=0,moveZ=0;
+    if(keys["a"]||keys["arrowleft"]) moveX-=1;
+    if(keys["d"]||keys["arrowright"]) moveX+=1;
+    if(keys["w"]||keys["arrowup"]) moveZ-=1;
+    if(keys["s"]||keys["arrowdown"]) moveZ+=1;
+
+    const length=Math.hypot(moveX,moveZ);
+    if(length>0){
+      moveX/=length;
+      moveZ/=length;
+      player.position.x+=moveX*7*dt;
+      player.position.z+=moveZ*7*dt;
+      player.rotation.y=Math.atan2(moveX,moveZ);
+    }
+
+    // Gravity
+    const oldY=player.position.y;
+    velocityY-=22*dt;
+    player.position.y+=velocityY*dt;
+
+    // Platform landing
+    let landed=false;
+    if(velocityY<=0){
+      platforms.forEach((p,i)=>{
+        const top=p.y+0.325;
+        const insideX=Math.abs(player.position.x-p.x)<p.w/2-0.25;
+        const insideZ=Math.abs(player.position.z-p.z)<p.d/2-0.25;
+
+        if(insideX && insideZ &&
+           oldY>=top-0.08 && player.position.y<=top){
+          player.position.y=top;
+          velocityY=0;
+          jumps=0;
+          landed=true;
+          lastPlatform=p.name;
+
+          if(p.cp && p.cp>currentCheckpoint){
+            currentCheckpoint=p.cp;
+            document.getElementById("message").textContent=
+              "Checkpoint saved!";
+          }
+        }
+      });
+    }
+
+    if(player.position.y < -8) respawn();
+
+    // Enemy movement and contact
+    enemies.forEach(e=>{
+      if(e.dead) return;
+      const p=platforms[e.platformIndex];
+      e.mesh.position.x+=e.direction*dt*1.2;
+      if(Math.abs(e.mesh.position.x-p.x)>p.w*0.27)
+        e.direction*=-1;
+
+      const distance=e.mesh.position.distanceTo(player.position);
+      e.cooldown-=dt;
+      if(distance<1.35 && e.cooldown<=0 &&
+         Math.abs(e.mesh.position.y-player.position.y)<2){
+        health-=10;
+        e.cooldown=1.1;
+        if(health<=0){
+          gameOver=true;
+          document.getElementById("message").textContent=
+            "Game Over! Press R to restart.";
+        }
+      }
+    });
+
+    // Goal
+    if(player.position.distanceTo(goal.position)<2.1 &&
+       player.position.y>0){
+      won=true;
+      document.getElementById("message").textContent=
+        "VICTORY! Game Maker completed the Water Stage!";
+    }
+
+    // Fixed-distance camera - no player zoom
+    const targetCamera=new THREE.Vector3(
+      player.position.x,
+      player.position.y+7,
+      player.position.z+11
+    );
+    camera.position.lerp(targetCamera,1-Math.pow(0.001,dt));
+    camera.lookAt(
+      player.position.x,
+      player.position.y+0.7,
+      player.position.z
+    );
+  }
+
+  // HUD
+  document.getElementById("health").textContent=
+    Math.max(0,health);
+  document.getElementById("energy").textContent=
+    Math.floor(energy);
+  document.getElementById("platform").textContent=lastPlatform;
+  document.getElementById("checkpoint").textContent=
+    currentCheckpoint===0?"Start":"Checkpoint "+currentCheckpoint;
+
+  goal.rotation.y+=dt*0.8;
+  renderer.render(scene,camera);
+}
+
+camera.position.set(0,8,24);
+camera.lookAt(0,1,12);
+update();
+
+window.addEventListener("resize",()=>{
+  camera.aspect=window.innerWidth/window.innerHeight;
+  camera.updateProjectionMatrix();
+  renderer.setSize(window.innerWidth,window.innerHeight);
+});
+</script>
+</body>
+</html>
