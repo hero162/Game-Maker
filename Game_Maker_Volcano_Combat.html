@@ -1,0 +1,201 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Game Maker: Volcano Combat</title>
+<style>
+  *{box-sizing:border-box}
+  html,body{margin:0;width:100%;height:100%;overflow:hidden;background:#100b0a;color:white;font-family:Arial,sans-serif}
+  #game{display:block;width:100%;height:100%;outline:none}
+  #hud{position:fixed;left:16px;top:14px;z-index:2;width:min(340px,calc(100vw - 32px));pointer-events:none;text-shadow:2px 2px 3px #000}
+  .panel{background:#160d0de8;border:2px solid #ff8a35;border-radius:10px;padding:10px 12px;margin-bottom:8px}
+  .bar{height:14px;background:#422626;border:1px solid #fff;border-radius:8px;overflow:hidden;margin-top:4px}
+  .fill{height:100%;width:100%;transition:width .12s}
+  #healthFill{background:linear-gradient(90deg,#d20e20,#ff6650)}
+  #specialFill{background:linear-gradient(90deg,#087cda,#45eaff)}
+  #help{position:fixed;right:14px;top:14px;z-index:2;max-width:290px;background:#160d0de8;border:2px solid #ff8a35;border-radius:10px;padding:12px;line-height:1.5;font-size:14px}
+  #message{position:fixed;left:50%;top:22%;transform:translateX(-50%);z-index:3;text-align:center;font-weight:bold;font-size:clamp(20px,4vw,38px);color:#ffe59b;text-shadow:3px 3px 4px #000;pointer-events:none}
+  #footer{position:fixed;bottom:12px;left:50%;transform:translateX(-50%);z-index:2;background:#160d0de8;border:1px solid #ff8a35;border-radius:9px;padding:8px 13px;font-size:13px;text-align:center;white-space:nowrap}
+  #restart{position:fixed;left:50%;top:58%;transform:translate(-50%,-50%);z-index:4;padding:13px 22px;border:0;border-radius:9px;background:#ff7a24;color:#160b06;font-size:18px;font-weight:bold;cursor:pointer;display:none}
+  @media(max-width:700px){#help{top:auto;bottom:58px;right:8px;max-width:190px;font-size:12px}#footer{bottom:8px;font-size:11px}#hud{left:8px;top:8px}}
+</style>
+</head>
+<body>
+<canvas id="game"></canvas>
+<div id="hud">
+  <div class="panel"><strong>GAME MAKER</strong><div>Health: <span id="healthText">100</span> / 100</div><div class="bar"><div id="healthFill" class="fill"></div></div>
+  <div style="margin-top:8px">Special Energy: <span id="energyText">100</span> / 100</div><div class="bar"><div id="specialFill" class="fill"></div></div>
+  <div style="margin-top:7px">Enemies defeated: <span id="score">0</span></div></div>
+</div>
+<div id="help"><b>VOLCANO CONTROLS</b><br>WASD / Arrow Keys — Move<br>J — Combat strike<br>K — Special energy blast<br>Space — Dodge roll<br>R — Restart after game over<br><small>Keep moving and face the enemies to hit them.</small></div>
+<div id="message">VOLCANO ARENA</div>
+<div id="footer">Defeat the volcano creatures! • Stay inside the arena</div>
+<button id="restart">Play Again</button>
+<script type="module">
+import * as THREE from 'https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js';
+
+const canvas=document.getElementById('game');
+const renderer=new THREE.WebGLRenderer({canvas,antialias:true});
+renderer.setPixelRatio(Math.min(devicePixelRatio,2));
+renderer.setSize(innerWidth,innerHeight);
+renderer.shadowMap.enabled=true;
+renderer.shadowMap.type=THREE.PCFSoftShadowMap;
+renderer.outputColorSpace=THREE.SRGBColorSpace;
+
+const scene=new THREE.Scene();
+scene.background=new THREE.Color(0x21100d);
+scene.fog=new THREE.Fog(0x29120d,24,68);
+const camera=new THREE.PerspectiveCamera(58,innerWidth/innerHeight,0.1,120);
+camera.position.set(0,7,11);
+
+scene.add(new THREE.HemisphereLight(0xffd7a0,0x35100a,2.0));
+const sun=new THREE.DirectionalLight(0xffc28b,2.4);
+sun.position.set(-8,15,7);sun.castShadow=true;
+sun.shadow.mapSize.set(2048,2048);
+sun.shadow.camera.left=-24;sun.shadow.camera.right=24;sun.shadow.camera.top=24;sun.shadow.camera.bottom=-24;
+scene.add(sun);
+const lavaLight=new THREE.PointLight(0xff4a08,3,28);lavaLight.position.set(0,2,0);scene.add(lavaLight);
+
+const mat=(color,roughness=.85,emissive=0x000000,intensity=0)=>new THREE.MeshStandardMaterial({color,roughness,emissive,emissiveIntensity:intensity});
+const rockMat=mat(0x342b2a), darkRock=mat(0x1b1718), lavaMat=mat(0xff3b08,.4,0xff2600,2.2);
+const floor=new THREE.Mesh(new THREE.CylinderGeometry(23,25,1.3,64),rockMat);
+floor.position.y=-.75;floor.receiveShadow=true;scene.add(floor);
+const arena=new THREE.Mesh(new THREE.CylinderGeometry(16,17,.18,64),mat(0x51403a));
+arena.position.y=-.03;arena.receiveShadow=true;scene.add(arena);
+
+// Glowing lava cracks and pools around the outer arena edge.
+for(let i=0;i<14;i++){
+  const a=i/14*Math.PI*2;
+  const pool=new THREE.Mesh(new THREE.CircleGeometry(1.1+Math.random()*1.1,20),lavaMat);
+  pool.rotation.x=-Math.PI/2;pool.position.set(Math.cos(a)*18,.02,Math.sin(a)*18);pool.scale.y=.65;scene.add(pool);
+}
+for(let i=0;i<26;i++){
+  const a=Math.random()*Math.PI*2,r=17+Math.random()*5;
+  const b=new THREE.Mesh(new THREE.DodecahedronGeometry(.8+Math.random()*1.8,0),i%2?rockMat:darkRock);
+  b.position.set(Math.cos(a)*r,.15+Math.random()*1.1,Math.sin(a)*r);
+  b.rotation.set(Math.random(),Math.random(),Math.random());b.castShadow=true;b.receiveShadow=true;scene.add(b);
+}
+for(let i=0;i<8;i++){
+  const x=(Math.random()-.5)*25,z=(Math.random()-.5)*25;
+  if(Math.hypot(x,z)<14)continue;
+  const plume=new THREE.Mesh(new THREE.ConeGeometry(1.2,4,6),darkRock);
+  plume.position.set(x,1.4,z);plume.castShadow=true;scene.add(plume);
+}
+
+// Player model: bright blue shirt, khaki trousers, visible head and limbs.
+const player=new THREE.Group();scene.add(player);
+const blue=mat(0x0877db), skin=mat(0x8b4b2e), khaki=mat(0xb4a06c), white=mat(0xf2f2ed), black=mat(0x20202a);
+function box(parent,w,h,d,material,x,y,z){const m=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),material);m.position.set(x,y,z);m.castShadow=true;m.receiveShadow=true;parent.add(m);return m;}
+const torso=box(player,.85,1.05,.48,blue,0,1.65,0);
+const head=new THREE.Mesh(new THREE.SphereGeometry(.34,18,14),skin);head.position.set(0,2.42,0);head.castShadow=true;player.add(head);
+const hair=new THREE.Mesh(new THREE.SphereGeometry(.35,16,10,0,Math.PI*2,0,Math.PI*.48),black);hair.position.set(0,2.53,0);player.add(hair);
+const leftArm=box(player,.25,.9,.28,blue,-.58,1.65,0),rightArm=box(player,.25,.9,.28,blue,.58,1.65,0);
+const leftLeg=box(player,.32,.9,.36,khaki,-.23,.48,0),rightLeg=box(player,.32,.9,.36,khaki,.23,.48,0);
+box(player,.35,.18,.5,white,-.23,.08,.05);box(player,.35,.18,.5,white,.23,.08,.05);
+const armPivot=new THREE.Group();armPivot.position.set(.58,1.9,0);player.add(armPivot);
+const fist=new THREE.Mesh(new THREE.SphereGeometry(.19,12,10),skin);fist.position.set(.05,-.1,-.45);armPivot.add(fist);
+player.position.set(0,0,6);
+
+// Simple glowing combat effect.
+const attackRing=new THREE.Mesh(new THREE.TorusGeometry(1.25,.09,8,28),mat(0x6feaff,.3,0x19cfff,2));
+attackRing.rotation.x=Math.PI/2;attackRing.position.y=.18;attackRing.visible=false;scene.add(attackRing);
+const blastMat=mat(0x48dfff,.3,0x009dff,2.5);
+const blasts=[];
+
+const enemies=[];
+const enemyMat=mat(0x6d2518), enemyGlow=mat(0xff6a18,.4,0xff3500,1.8);
+function makeEnemy(x,z){
+  const g=new THREE.Group();scene.add(g);g.position.set(x,0,z);
+  const body=new THREE.Mesh(new THREE.DodecahedronGeometry(.72,1),enemyMat);body.position.y=1.05;body.castShadow=true;g.add(body);
+  const headE=new THREE.Mesh(new THREE.SphereGeometry(.4,14,12),enemyMat);headE.position.y=1.9;headE.castShadow=true;g.add(headE);
+  const eye1=new THREE.Mesh(new THREE.SphereGeometry(.09,8,8),enemyGlow),eye2=eye1.clone();
+  eye1.position.set(-.16,1.98,-.32);eye2.position.set(.16,1.98,-.32);g.add(eye1,eye2);
+  const leg1=box(g,.22,.7,.25,darkRock,-.3,.35,0),leg2=box(g,.22,.7,.25,darkRock,.3,.35,0);
+  enemies.push({group:g,hp:3,hit:0,attackWait:Math.random()*1.2,phase:Math.random()*5,leg1,leg2});
+}
+function spawnWave(){for(let i=0;i<5;i++){const a=i/5*Math.PI*2;makeEnemy(Math.cos(a)*10,Math.sin(a)*10-1);}}
+spawnWave();
+
+const keys={};let health=100,energy=100,score=0,gameOver=false,attackTimer=0,specialTimer=0,dodgeTimer=0,invuln=0,messageTimer=2;
+const healthText=document.getElementById('healthText'),energyText=document.getElementById('energyText');
+const healthFill=document.getElementById('healthFill'),specialFill=document.getElementById('specialFill'),scoreText=document.getElementById('score');
+const message=document.getElementById('message'),restart=document.getElementById('restart');
+addEventListener('keydown',e=>{const k=e.key.toLowerCase();keys[k]=true;if([' ','arrowup','arrowdown','arrowleft','arrowright'].includes(k))e.preventDefault();if(k==='j')doAttack();if(k==='k')doSpecial();if(k===' '&&!gameOver)doDodge();if(k==='r'&&gameOver)resetGame();});
+addEventListener('keyup',e=>keys[e.key.toLowerCase()]=false);
+function doAttack(){
+  if(gameOver||attackTimer>0)return;attackTimer=.38;armPivot.rotation.x=-1.2;
+  attackRing.visible=true;attackRing.scale.setScalar(1);attackRing.position.set(player.position.x,0.18,player.position.z);
+  for(const e of enemies){if(e.hp>0){const dx=e.group.position.x-player.position.x,dz=e.group.position.z-player.position.z;const dist=Math.hypot(dx,dz);const facing=new THREE.Vector3(Math.sin(player.rotation.y),0,Math.cos(player.rotation.y));const toward=new THREE.Vector3(dx,0,dz).normalize();if(dist<2.5&&facing.dot(toward)>.05){damageEnemy(e,1);e.group.position.x+=toward.x*.65;e.group.position.z+=toward.z*.65;}}}
+}
+function doSpecial(){
+  if(gameOver||specialTimer>0||energy<35)return;energy-=35;specialTimer=.8;
+  const orb=new THREE.Mesh(new THREE.SphereGeometry(.42,16,12),blastMat);
+  const dir=new THREE.Vector3(Math.sin(player.rotation.y),0,Math.cos(player.rotation.y));
+  orb.position.set(player.position.x,1.5,player.position.z);scene.add(orb);
+  blasts.push({mesh:orb,dir:dir.clone(),life:1.6,hit:new Set()});
+}
+function doDodge(){if(dodgeTimer>0)return;dodgeTimer=.48;invuln=.55;}
+function damageEnemy(e,amount){if(e.hp<=0)return;e.hp-=amount;e.hit=.18;if(e.hp<=0){e.group.visible=false;score++;scoreText.textContent=score;}}
+function updateHUD(){healthText.textContent=Math.ceil(health);energyText.textContent=Math.floor(energy);healthFill.style.width=Math.max(0,health)+'%';specialFill.style.width=energy+'%';}
+function resetGame(){
+  for(const e of enemies)scene.remove(e.group);enemies.length=0;
+  for(const b of blasts)scene.remove(b.mesh);blasts.length=0;
+  health=100;energy=100;score=0;gameOver=false;player.position.set(0,0,6);player.rotation.y=0;
+  scoreText.textContent='0';message.textContent='VOLCANO ARENA';message.style.display='block';restart.style.display='none';spawnWave();updateHUD();
+}
+restart.onclick=resetGame;
+
+const clock=new THREE.Clock();
+function animate(){
+  requestAnimationFrame(animate);
+  const dt=Math.min(clock.getDelta(),.04),time=clock.elapsedTime;
+  if(!gameOver){
+    attackTimer=Math.max(0,attackTimer-dt);specialTimer=Math.max(0,specialTimer-dt);dodgeTimer=Math.max(0,dodgeTimer-dt);invuln=Math.max(0,invuln-dt);
+    energy=Math.min(100,energy+9*dt);
+    let mx=0,mz=0;
+    if(keys.w||keys.arrowup)mz-=1;if(keys.s||keys.arrowdown)mz+=1;if(keys.a||keys.arrowleft)mx-=1;if(keys.d||keys.arrowright)mx+=1;
+    const moving=Math.hypot(mx,mz)>0;
+    if(moving){const len=Math.hypot(mx,mz);mx/=len;mz/=len;const speed=dodgeTimer>0?13:6.3;player.position.x+=mx*speed*dt;player.position.z+=mz*speed*dt;player.rotation.y=Math.atan2(mx,mz);}
+    player.position.x=THREE.MathUtils.clamp(player.position.x,-14,14);player.position.z=THREE.MathUtils.clamp(player.position.z,-14,14);
+    if(attackTimer<=.05)armPivot.rotation.x=THREE.MathUtils.lerp(armPivot.rotation.x,0,dt*12);
+    if(attackRing.visible){attackRing.scale.multiplyScalar(1+dt*4);attackRing.material.opacity=1-attackTimer/.38;if(attackTimer<=0)attackRing.visible=false;}
+    for(const e of enemies){
+      if(e.hp<=0)continue;e.phase+=dt*5;
+      const dx=player.position.x-e.group.position.x,dz=player.position.z-e.group.position.z,dist=Math.hypot(dx,dz);
+      if(dist>1.65){e.group.position.x+=dx/dist*1.7*dt;e.group.position.z+=dz/dist*1.7*dt;e.group.rotation.y=Math.atan2(dx,dz);}
+      e.leg1.rotation.x=Math.sin(e.phase)*.45;e.leg2.rotation.x=-Math.sin(e.phase)*.45;
+      e.attackWait-=dt;
+      if(dist<1.8&&e.attackWait<=0&&invuln<=0){health=Math.max(0,health-8);e.attackWait=1.15;message.textContent='WATCH OUT!';messageTimer=.55;}
+      if(e.hit>0){e.hit-=dt;e.group.scale.setScalar(1.12);}else e.group.scale.setScalar(1);
+    }
+    if(enemies.every(e=>e.hp<=0)){
+      message.textContent='WAVE CLEARED!';messageTimer=1.4;
+      if(messageTimer>0){/* next wave starts below when message timer expires */}
+    }
+    for(let i=blasts.length-1;i>=0;i--){
+      const b=blasts[i];b.life-=dt;b.mesh.position.addScaledVector(b.dir,12*dt);b.mesh.scale.multiplyScalar(1+dt*1.1);
+      for(const e of enemies){if(e.hp>0&&!b.hit.has(e)&&b.mesh.position.distanceTo(new THREE.Vector3(e.group.position.x,1.4,e.group.position.z))<1.5){damageEnemy(e,3);b.hit.add(e);}}
+      if(b.life<=0||Math.abs(b.mesh.position.x)>22||Math.abs(b.mesh.position.z)>22){scene.remove(b.mesh);blasts.splice(i,1);}
+    }
+    if(enemies.every(e=>e.hp<=0)&&!enemies.some(e=>e.hp>0)){
+      if(!window.waveDelay)window.waveDelay=1.5;
+      window.waveDelay-=dt;
+      if(window.waveDelay<=0){for(const e of enemies)scene.remove(e.group);enemies.length=0;spawnWave();window.waveDelay=0;message.textContent='NEW WAVE!';messageTimer=1;}
+    }
+    if(health<=0){gameOver=true;message.textContent='GAME OVER';restart.style.display='block';}
+    updateHUD();
+  }
+  if(messageTimer>0){messageTimer-=dt;if(messageTimer<=0&&!gameOver)message.style.display='none';}
+  // Fixed third-person camera: follows the player but never zooms.
+  const target=new THREE.Vector3(player.position.x,0,player.position.z);
+  const desired=new THREE.Vector3(player.position.x,7.5,player.position.z+10.5);
+  camera.position.lerp(desired,.09);camera.lookAt(target.x,1.2,target.z);
+  lavaLight.intensity=2.6+Math.sin(time*3)*.45;
+  renderer.render(scene,camera);
+}
+animate();
+addEventListener('resize',()=>{camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();renderer.setSize(innerWidth,innerHeight);});
+</script>
+</body>
+</html>
