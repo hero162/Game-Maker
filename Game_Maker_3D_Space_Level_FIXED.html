@@ -1,0 +1,204 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Game Maker - 3D Space Adventure</title>
+<style>
+*{box-sizing:border-box}html,body{margin:0;width:100%;height:100%;overflow:hidden;background:#030713;color:#fff;font-family:Arial,sans-serif}
+#game{display:block;width:100%;height:100%;outline:none}
+#hud{position:fixed;z-index:2;left:14px;top:12px;width:min(310px,calc(100vw - 28px));pointer-events:none;text-shadow:2px 2px 3px #000}
+.panel{background:#071426eF;border:2px solid #48cfff;border-radius:10px;padding:10px 12px;margin-bottom:7px}
+.bar{height:13px;background:#263448;border:1px solid #fff;border-radius:8px;overflow:hidden;margin-top:4px}
+.fill{height:100%;width:100%}#healthFill{background:#ed344d}#energyFill{background:#25d9ff}
+#help{position:fixed;right:12px;top:12px;z-index:2;max-width:260px;background:#071426eF;border:2px solid #48cfff;border-radius:10px;padding:11px;line-height:1.5;font-size:13px;text-shadow:1px 1px 2px #000}
+#message{position:fixed;top:20%;left:50%;transform:translateX(-50%);z-index:3;color:#baf3ff;font-weight:bold;font-size:clamp(20px,4vw,38px);text-shadow:3px 3px 4px #000;white-space:nowrap;pointer-events:none}
+#footer{position:fixed;bottom:10px;left:50%;transform:translateX(-50%);z-index:2;background:#071426eF;border:1px solid #48cfff;border-radius:9px;padding:8px 12px;font-size:12px;white-space:nowrap}
+#restart{display:none;position:fixed;z-index:4;left:50%;top:57%;transform:translate(-50%,-50%);padding:13px 22px;border:0;border-radius:9px;background:#38cfff;color:#03101c;font-size:18px;font-weight:bold;cursor:pointer}
+@media(max-width:650px){#help{top:auto;bottom:52px;right:7px;max-width:175px;font-size:11px}#footer{font-size:10px;bottom:7px}#hud{left:7px;top:7px}}
+</style>
+</head>
+<body>
+<canvas id="game"></canvas>
+<div id="hud"><div class="panel"><b>GAME MAKER — SPACE MISSION</b><div>Health: <span id="hpText">100</span> / 100</div><div class="bar"><div id="healthFill" class="fill"></div></div><div style="margin-top:7px">Special Energy: <span id="energyText">100</span> / 100</div><div class="bar"><div id="energyFill" class="fill"></div></div><div style="margin-top:6px">Robots defeated: <span id="score">0</span></div></div></div>
+<div id="help"><b>SPACE CONTROLS</b><br>WASD / Arrow Keys — Move<br>J — Combat punch<br>K — Special energy blast<br>Space — Dodge<br>R — Restart after game over<br><small>Defeat the space robots and survive!</small></div>
+<div id="message">SPACE MISSION</div>
+<div id="footer">Explore the space station • Defeat the enemy robots</div>
+<button id="restart">Play Again</button>
+<script type="module">
+import * as THREE from 'https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js';
+
+const canvas=document.getElementById('game');
+const renderer=new THREE.WebGLRenderer({canvas,antialias:true});
+renderer.setPixelRatio(Math.min(window.devicePixelRatio||1,2));
+renderer.setSize(window.innerWidth,window.innerHeight);
+renderer.outputColorSpace=THREE.SRGBColorSpace;
+renderer.shadowMap.enabled=true;
+renderer.shadowMap.type=THREE.PCFSoftShadowMap;
+
+const scene=new THREE.Scene();
+scene.background=new THREE.Color(0x030713);
+scene.fog=new THREE.Fog(0x030713,38,100);
+const camera=new THREE.PerspectiveCamera(58,window.innerWidth/window.innerHeight,.1,180);
+scene.add(new THREE.HemisphereLight(0x9acfff,0x11172e,1.8));
+const keyLight=new THREE.DirectionalLight(0xc8e8ff,2.1);
+keyLight.position.set(-9,18,9);keyLight.castShadow=true;
+keyLight.shadow.mapSize.set(2048,2048);keyLight.shadow.camera.left=-35;keyLight.shadow.camera.right=35;keyLight.shadow.camera.top=35;keyLight.shadow.camera.bottom=-35;scene.add(keyLight);
+const blueLight=new THREE.PointLight(0x168bff,2.3,40);blueLight.position.set(0,5,0);scene.add(blueLight);
+const cyan= new THREE.MeshStandardMaterial({color:0x27cfff,emissive:0x0879bb,emissiveIntensity:1.5,roughness:.35});
+const dark= new THREE.MeshStandardMaterial({color:0x101d32,roughness:.8});
+const floorMat=new THREE.MeshStandardMaterial({color:0x27374f,metalness:.65,roughness:.55});
+const white=new THREE.MeshStandardMaterial({color:0xf3f7ff,roughness:.6});
+const blue=new THREE.MeshStandardMaterial({color:0x0877db,roughness:.65});
+const skin=new THREE.MeshStandardMaterial({color:0x8b4b2e});
+const khaki=new THREE.MeshStandardMaterial({color:0xb4a06c});
+const black=new THREE.MeshStandardMaterial({color:0x171c2a});
+
+function addBox(parent,w,h,d,material,x,y,z){const m=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),material);m.position.set(x,y,z);m.castShadow=true;m.receiveShadow=true;parent.add(m);return m;}
+
+// Large station deck: a continuous safe walking surface.
+const floor=new THREE.Mesh(new THREE.BoxGeometry(48,.8,48),floorMat);
+floor.position.y=-.5;floor.receiveShadow=true;scene.add(floor);
+const grid=new THREE.GridHelper(48,48,0x2478a8,0x29445f);grid.position.y=-.075;scene.add(grid);
+
+// Station walls and luminous rails form a clear boundary.
+for(let i=-1;i<=1;i+=2){
+ const wall1=addBox(scene,48,5,.7,dark,0,2.1,i*24);
+ const wall2=addBox(scene,.7,5,48,i===1?dark:dark,i*24,2.1,0);
+ const rail1=addBox(scene,48,.12,.85,cyan,0,4.3,i*23.55);
+ const rail2=addBox(scene,.85,.12,48,cyan,i*23.55,4.3,0);
+}
+for(let i=0;i<12;i++){
+ const x=-19+(i%4)*12,z=-17+Math.floor(i/4)*17;
+ const pillar=addBox(scene,1,5,1,dark,x,2,z);
+ const strip=addBox(scene,1.08,.13,1.08,cyan,x,3.5,z);
+}
+// Planet scenery outside the station.
+const planetMat=new THREE.MeshStandardMaterial({color:0x4265a2,roughness:1});
+for(let i=0;i<7;i++){
+ const p=new THREE.Mesh(new THREE.SphereGeometry(2+Math.random()*3,20,16),planetMat);
+ const a=i/7*Math.PI*2;p.position.set(Math.cos(a)*55,Math.random()*18-4,Math.sin(a)*55);scene.add(p);
+}
+const starMat=new THREE.PointsMaterial({color:0xc7eaff,size:.16,sizeAttenuation:true});
+const starPositions=[];for(let i=0;i<650;i++)starPositions.push((Math.random()-.5)*180,Math.random()*90-15,(Math.random()-.5)*180);
+const starGeo=new THREE.BufferGeometry();starGeo.setAttribute('position',new THREE.Float32BufferAttribute(starPositions,3));
+scene.add(new THREE.Points(starGeo,starMat));
+
+// Player model is deliberately human-sized and kept fully in view.
+const player=new THREE.Group();scene.add(player);
+addBox(player,.85,1.05,.48,blue,0,1.65,0);
+const head=new THREE.Mesh(new THREE.SphereGeometry(.34,18,14),skin);head.position.y=2.42;head.castShadow=true;player.add(head);
+const hair=new THREE.Mesh(new THREE.SphereGeometry(.35,16,10,0,Math.PI*2,0,Math.PI*.48),black);hair.position.y=2.53;player.add(hair);
+addBox(player,.25,.9,.28,blue,-.58,1.65,0);addBox(player,.25,.9,.28,blue,.58,1.65,0);
+addBox(player,.32,.9,.36,khaki,-.23,.48,0);addBox(player,.32,.9,.36,khaki,.23,.48,0);
+addBox(player,.35,.18,.5,white,-.23,.08,.05);addBox(player,.35,.18,.5,white,.23,.08,.05);
+const arm=new THREE.Group();arm.position.set(.58,1.9,0);player.add(arm);
+const fist=new THREE.Mesh(new THREE.SphereGeometry(.19,12,10),skin);fist.position.set(.05,-.1,-.42);arm.add(fist);
+player.position.set(0,0,13);
+
+// Space robot enemies.
+const enemies=[];
+const robotMat=new THREE.MeshStandardMaterial({color:0x697b91,metalness:.7,roughness:.35});
+const redGlow=new THREE.MeshStandardMaterial({color:0xff405c,emissive:0xd90030,emissiveIntensity:2});
+function spawnEnemy(x,z){
+ const g=new THREE.Group();scene.add(g);g.position.set(x,0,z);
+ addBox(g,.95,1.1,.65,robotMat,0,1.1,0);
+ const headE=new THREE.Mesh(new THREE.BoxGeometry(.72,.55,.62),robotMat);headE.position.y=1.95;headE.castShadow=true;g.add(headE);
+ const eye1=new THREE.Mesh(new THREE.SphereGeometry(.09,10,8),redGlow),eye2=eye1.clone();eye1.position.set(-.17,2,-.33);eye2.position.set(.17,2,-.33);g.add(eye1,eye2);
+ addBox(g,.22,.65,.25,robotMat,-.3,.35,0);addBox(g,.22,.65,.25,robotMat,.3,.35,0);
+ enemies.push({group:g,hp:3,hit:0,wait:Math.random()+.4,phase:Math.random()*5});
+}
+function spawnWave(){for(let i=0;i<5;i++){const a=i/5*Math.PI*2;spawnEnemy(Math.cos(a)*15,Math.sin(a)*15);}}
+spawnWave();
+
+// Controls and game state.
+const keys={};let health=100,energy=100,score=0,gameOver=false;
+let attackCooldown=0,specialCooldown=0,dodgeTime=0,invulnerable=0,waveDelay=0,messageTime=2;
+const hpText=document.getElementById('hpText'),energyText=document.getElementById('energyText');
+const hpFill=document.getElementById('healthFill'),energyFill=document.getElementById('energyFill');
+const scoreText=document.getElementById('score'),message=document.getElementById('message'),restart=document.getElementById('restart');
+addEventListener('keydown',e=>{
+ const k=e.key.toLowerCase();keys[k]=true;
+ if([' ','arrowup','arrowdown','arrowleft','arrowright'].includes(k))e.preventDefault();
+ if(k==='j')attack();if(k==='k')special();if(k===' '&&!gameOver)dodge();if(k==='r'&&gameOver)reset();
+});
+addEventListener('keyup',e=>keys[e.key.toLowerCase()]=false);
+function attack(){
+ if(gameOver||attackCooldown>0)return;attackCooldown=.42;arm.rotation.x=-1.25;
+ for(const e of enemies){if(e.hp<=0)continue;
+  const dx=e.group.position.x-player.position.x,dz=e.group.position.z-player.position.z,d=Math.hypot(dx,dz);
+  const facing=new THREE.Vector3(Math.sin(player.rotation.y),0,Math.cos(player.rotation.y));
+  const toward=new THREE.Vector3(dx,0,dz).normalize();
+  if(d<2.7&&facing.dot(toward)>.0){hurtEnemy(e,1);e.group.position.add(new THREE.Vector3(toward.x*.7,0,toward.z*.7));}
+ }
+}
+const blasts=[];
+const blastMaterial=new THREE.MeshStandardMaterial({color:0x7cecff,emissive:0x13aaff,emissiveIntensity:3});
+function special(){
+ if(gameOver||specialCooldown>0||energy<35)return;energy-=35;specialCooldown=.65;
+ const orb=new THREE.Mesh(new THREE.SphereGeometry(.42,16,12),blastMaterial);
+ orb.position.set(player.position.x,1.55,player.position.z);scene.add(orb);
+ blasts.push({mesh:orb,dir:new THREE.Vector3(Math.sin(player.rotation.y),0,Math.cos(player.rotation.y)),life:1.8,hit:new Set()});
+}
+function dodge(){if(dodgeTime>0)return;dodgeTime=.42;invulnerable=.55;}
+function hurtEnemy(e,n){if(e.hp<=0)return;e.hp-=n;e.hit=.2;if(e.hp<=0){e.group.visible=false;score++;scoreText.textContent=score;}}
+function updateHud(){hpText.textContent=Math.ceil(health);energyText.textContent=Math.floor(energy);hpFill.style.width=Math.max(0,health)+'%';energyFill.style.width=energy+'%';}
+function reset(){
+ for(const e of enemies)scene.remove(e.group);enemies.length=0;
+ for(const b of blasts)scene.remove(b.mesh);blasts.length=0;
+ health=100;energy=100;score=0;gameOver=false;waveDelay=0;player.position.set(0,0,13);player.rotation.y=0;
+ scoreText.textContent='0';message.textContent='SPACE MISSION';message.style.display='block';messageTime=2;restart.style.display='none';spawnWave();updateHud();
+}
+restart.addEventListener('click',reset);
+
+const clock=new THREE.Clock();
+function animate(){
+ requestAnimationFrame(animate);
+ const dt=Math.min(clock.getDelta(),.04),t=clock.elapsedTime;
+ if(!gameOver){
+  attackCooldown=Math.max(0,attackCooldown-dt);specialCooldown=Math.max(0,specialCooldown-dt);
+  dodgeTime=Math.max(0,dodgeTime-dt);invulnerable=Math.max(0,invulnerable-dt);
+  energy=Math.min(100,energy+8*dt);
+  let mx=0,mz=0;if(keys.w||keys.arrowup)mz-=1;if(keys.s||keys.arrowdown)mz+=1;if(keys.a||keys.arrowleft)mx-=1;if(keys.d||keys.arrowright)mx+=1;
+  if(Math.hypot(mx,mz)>0){const l=Math.hypot(mx,mz);mx/=l;mz/=l;const sp=dodgeTime>0?13:6.5;player.position.x+=mx*sp*dt;player.position.z+=mz*sp*dt;player.rotation.y=Math.atan2(mx,mz);}
+  // Keep the player inside the station deck, away from walls.
+  player.position.x=THREE.MathUtils.clamp(player.position.x,-21,21);
+  player.position.z=THREE.MathUtils.clamp(player.position.z,-21,21);
+  if(attackCooldown<.08)arm.rotation.x=THREE.MathUtils.lerp(arm.rotation.x,0,dt*12);
+  for(const e of enemies){
+   if(e.hp<=0)continue;e.phase+=dt*5;
+   const dx=player.position.x-e.group.position.x,dz=player.position.z-e.group.position.z,d=Math.hypot(dx,dz);
+   if(d>1.7){e.group.position.x+=dx/d*1.9*dt;e.group.position.z+=dz/d*1.9*dt;e.group.rotation.y=Math.atan2(dx,dz);}
+   e.group.children.forEach((part,i)=>{if(i>=4)part.rotation.x=Math.sin(e.phase+(i%2)*Math.PI)*.3;});
+   e.wait-=dt;if(d<1.9&&e.wait<=0&&invulnerable<=0){health=Math.max(0,health-8);e.wait=1.1;message.textContent='ROBOT ATTACK!';message.style.display='block';messageTime=.5;}
+   if(e.hit>0){e.hit-=dt;e.group.scale.setScalar(1.1);}else e.group.scale.setScalar(1);
+  }
+  for(let i=blasts.length-1;i>=0;i--){
+   const b=blasts[i];b.life-=dt;b.mesh.position.addScaledVector(b.dir,14*dt);b.mesh.scale.multiplyScalar(1+dt*.9);
+   for(const e of enemies){if(e.hp>0&&!b.hit.has(e)&&b.mesh.position.distanceTo(new THREE.Vector3(e.group.position.x,1.4,e.group.position.z))<1.5){hurtEnemy(e,3);b.hit.add(e);}}
+   if(b.life<=0||Math.abs(b.mesh.position.x)>30||Math.abs(b.mesh.position.z)>30){scene.remove(b.mesh);blasts.splice(i,1);}
+  }
+  if(enemies.every(e=>e.hp<=0)){
+   if(waveDelay===0){waveDelay=1.7;message.textContent='WAVE CLEARED!';message.style.display='block';messageTime=1.7;}
+   waveDelay-=dt;
+   if(waveDelay<=0){for(const e of enemies)scene.remove(e.group);enemies.length=0;spawnWave();waveDelay=0;message.textContent='NEW ROBOTS INCOMING!';message.style.display='block';messageTime=1.2;}
+  }
+  if(health<=0){gameOver=true;message.textContent='MISSION FAILED';message.style.display='block';restart.style.display='block';}
+  updateHud();
+ }
+ if(messageTime>0){messageTime-=dt;if(messageTime<=0&&!gameOver)message.style.display='none';}
+ // Stable third-person camera: constant distance, follows behind the player; no automatic zoom.
+ const desired=new THREE.Vector3(player.position.x,7.6,player.position.z+11.5);
+ camera.position.lerp(desired,.1);camera.lookAt(player.position.x,1.15,player.position.z);
+ blueLight.intensity=2+Math.sin(t*2)*.25;
+ renderer.render(scene,camera);
+}
+animate();
+
+addEventListener('resize',()=>{
+ const w=window.innerWidth,h=window.innerHeight;
+ camera.aspect=w/h;camera.updateProjectionMatrix();renderer.setSize(w,h);
+});
+</script>
+</body>
+</html>
