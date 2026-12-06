@@ -1,0 +1,544 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Game Maker - 3D Castle Adventure</title>
+<style>
+  body {
+    margin: 0;
+    overflow: hidden;
+    background: #111;
+    font-family: Arial, sans-serif;
+    color: white;
+  }
+  #hud {
+    position: absolute;
+    top: 12px;
+    left: 12px;
+    z-index: 5;
+    padding: 12px 16px;
+    background: rgba(0,0,0,.75);
+    border: 2px solid #38dc68;
+    border-radius: 10px;
+    line-height: 1.6;
+  }
+  #message {
+    position: absolute;
+    top: 45%;
+    width: 100%;
+    text-align: center;
+    font-size: 28px;
+    font-weight: bold;
+    text-shadow: 2px 2px 5px black;
+    pointer-events: none;
+  }
+  #help {
+    position: absolute;
+    bottom: 12px;
+    left: 12px;
+    z-index: 5;
+    padding: 10px;
+    background: rgba(0,0,0,.7);
+    border-radius: 8px;
+    font-size: 13px;
+    line-height: 1.5;
+  }
+  #restart {
+    position: absolute;
+    top: 12px;
+    right: 12px;
+    z-index: 5;
+    padding: 12px 18px;
+    background: #20b94c;
+    color: white;
+    border: 0;
+    border-radius: 8px;
+    cursor: pointer;
+    font-weight: bold;
+  }
+  #start {
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    transform: translate(-50%,-50%);
+    z-index: 10;
+    padding: 18px 28px;
+    background: #168c3d;
+    color: white;
+    border: 2px solid #9affad;
+    border-radius: 12px;
+    font-size: 20px;
+    font-weight: bold;
+    cursor: pointer;
+  }
+</style>
+</head>
+<body>
+
+<div id="hud">
+  <b>GAME MAKER</b><br>
+  3D CASTLE ADVENTURE<br>
+  Room: <span id="room">Entrance Hall</span><br>
+  Treasure: <span id="treasure">0 / 5</span>
+</div>
+
+<button id="restart">Restart</button>
+<button id="start">ENTER THE CASTLE</button>
+
+<div id="message"></div>
+
+<div id="help">
+  WASD / Arrows: Move<br>
+  Mouse: Look around<br>
+  SHIFT: Run<br>
+  SPACE: Jump<br>
+  E: Open nearby doors<br>
+  Click the game to capture mouse
+</div>
+
+<script type="module">
+import * as THREE from
+'https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js';
+
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0x090d18);
+scene.fog = new THREE.Fog(0x090d18, 20, 75);
+
+const camera = new THREE.PerspectiveCamera(
+  75, window.innerWidth/window.innerHeight, 0.1, 100
+);
+
+const renderer = new THREE.WebGLRenderer({antialias:true});
+renderer.setSize(window.innerWidth, window.innerHeight);
+renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+document.body.appendChild(renderer.domElement);
+
+scene.add(new THREE.HemisphereLight(0x9eb5d8, 0x332211, 1.0));
+
+const ambient = new THREE.AmbientLight(0xffffff, 0.35);
+scene.add(ambient);
+
+// Materials
+const stone = new THREE.MeshStandardMaterial({
+  color:0x777b85, roughness:1
+});
+const darkStone = new THREE.MeshStandardMaterial({
+  color:0x454956, roughness:1
+});
+const floorMat = new THREE.MeshStandardMaterial({
+  color:0x68616a, roughness:0.9
+});
+const wood = new THREE.MeshStandardMaterial({
+  color:0x65351e, roughness:0.8
+});
+const gold = new THREE.MeshStandardMaterial({
+  color:0xffc928, metalness:0.65, roughness:0.3
+});
+const torchMat = new THREE.MeshStandardMaterial({
+  color:0xffa126, emissive:0xff6500, emissiveIntensity:2
+});
+
+// Lighting helper
+function addTorch(x,y,z) {
+  const flame = new THREE.Mesh(
+    new THREE.SphereGeometry(0.16,12,10),
+    torchMat
+  );
+  flame.position.set(x,y,z);
+  scene.add(flame);
+
+  const light = new THREE.PointLight(0xff9b38, 2.2, 11);
+  light.position.set(x,y,z);
+  scene.add(light);
+}
+
+// Box helper
+function box(x,y,z,w,h,d,mat) {
+  const mesh = new THREE.Mesh(
+    new THREE.BoxGeometry(w,h,d), mat
+  );
+  mesh.position.set(x,y,z);
+  mesh.castShadow = true;
+  mesh.receiveShadow = true;
+  scene.add(mesh);
+  return mesh;
+}
+
+// Castle dimensions: x = -10 to 10, z = -42 to 10
+// Main floor
+box(0,-0.35,-16,20,0.7,52,floorMat);
+
+// Outer walls
+box(-10,5,-16,1,10,52,stone);
+box(10,5,-16,1,10,52,stone);
+box(0,5,-42,20,10,1,stone);
+box(0,5,10,20,10,1,stone);
+
+// Ceiling
+box(0,10,-16,20,0.5,52,darkStone);
+
+// Interior room divider walls with door openings
+// Entrance hall ends at z = -10
+box(-6,4,-10,8,8,0.8,darkStone);
+box(6,4,-10,8,8,0.8,darkStone);
+
+// Central hall ends at z = -24
+box(-6,4,-24,8,8,0.8,darkStone);
+box(6,4,-24,8,8,0.8,darkStone);
+
+// Treasure hall ends at z = -36
+box(-6,4,-36,8,8,0.8,darkStone);
+box(6,4,-36,8,8,0.8,darkStone);
+
+// Stone pillars
+for (const z of [-5,-17,-29,-39]) {
+  for (const x of [-8,8]) {
+    box(x,3,z,1.1,6,1.1,darkStone);
+    box(x,6.2,z,1.5,0.5,1.5,stone);
+  }
+}
+
+// Wall decorations and torch stands
+for (const z of [-4,-14,-20,-28,-33,-40]) {
+  for (const x of [-9.25,9.25]) {
+    box(x,2.5,z,0.3,2,0.3,wood);
+    addTorch(x,3.7,z);
+  }
+}
+
+// Door objects
+const doors = [];
+
+function makeDoor(z, name) {
+  const door = box(0,2.1,z,3.6,4.2,0.35,wood);
+  box(0,4.35,z,4.2,0.4,0.6,gold);
+  const knob = new THREE.Mesh(
+    new THREE.SphereGeometry(0.12,12,12),gold
+  );
+  knob.position.set(1.25,2,z-0.25);
+  scene.add(knob);
+
+  doors.push({
+    mesh:door,
+    name,
+    closed:true,
+    x:0,
+    z
+  });
+}
+
+makeDoor(-10,"Central Hall");
+makeDoor(-24,"Treasure Hall");
+makeDoor(-36,"Throne Room");
+
+// Doorway wall sections above and below doors
+for (const z of [-10,-24,-36]) {
+  box(0,7.2,z,4,1.6,0.8,stone);
+}
+
+// Decorative banners
+const red = new THREE.MeshStandardMaterial({color:0x9d172c});
+const blue = new THREE.MeshStandardMaterial({color:0x174c9d});
+
+for (const z of [-5,-17,-29,-39]) {
+  box(-9.35,6,z,0.12,2.2,0.1,red);
+  box(9.35,6,z,0.12,2.2,0.1,blue);
+}
+
+// Treasure chests
+const chests = [];
+for (let i=0; i<5; i++) {
+  const x = [-6,-3,0,3,6][i];
+  const z = -29 - (i%2)*3;
+
+  const chest = new THREE.Group();
+  const base = new THREE.Mesh(
+    new THREE.BoxGeometry(1.2,0.8,0.9),wood
+  );
+  base.position.y=0.4;
+  chest.add(base);
+
+  const lid = new THREE.Mesh(
+    new THREE.BoxGeometry(1.25,0.3,0.95),gold
+  );
+  lid.position.y=0.95;
+  chest.add(lid);
+
+  chest.position.set(x,0,z);
+  scene.add(chest);
+  chests.push({mesh:chest, found:false});
+}
+
+// Throne
+const throne = new THREE.Group();
+const throneSeat = new THREE.Mesh(
+  new THREE.BoxGeometry(2.5,0.6,1.8),gold
+);
+throneSeat.position.y=0.6;
+throne.add(throneSeat);
+const throneBack = new THREE.Mesh(
+  new THREE.BoxGeometry(2.5,3,0.5),wood
+);
+throneBack.position.set(0,2,-0.6);
+throne.add(throneBack);
+throne.position.set(0,0,-40);
+scene.add(throne);
+
+// Game Maker character
+const player = new THREE.Group();
+
+const body = new THREE.Mesh(
+  new THREE.BoxGeometry(0.8,1.1,0.45),
+  new THREE.MeshStandardMaterial({color:0x167be8})
+);
+body.position.y=1.1;
+player.add(body);
+
+const head = new THREE.Mesh(
+  new THREE.SphereGeometry(0.35,18,16),
+  new THREE.MeshStandardMaterial({color:0x9b603e})
+);
+head.position.y=1.85;
+player.add(head);
+
+const hair = new THREE.Mesh(
+  new THREE.SphereGeometry(0.36,16,10,0,Math.PI*2,0,Math.PI/2),
+  new THREE.MeshStandardMaterial({color:0x171717})
+);
+hair.position.y=2.02;
+player.add(hair);
+
+const legs = new THREE.Mesh(
+  new THREE.BoxGeometry(0.55,0.65,0.35),
+  new THREE.MeshStandardMaterial({color:0xb9a27c})
+);
+legs.position.y=0.3;
+player.add(legs);
+
+scene.add(player);
+
+// Collision walls and room dividers
+const solidWalls = [
+  {x:-10,z:-16,w:1,d:52},
+  {x:10,z:-16,w:1,d:52},
+  {x:0,z:-42,w:20,d:1},
+  {x:0,z:10,w:20,d:1}
+];
+
+// Room names
+function updateRoom() {
+  const z=player.position.z;
+  let name="Entrance Hall";
+  if (z < -11 && z >= -25) name="Central Hall";
+  if (z < -25 && z >= -37) name="Treasure Hall";
+  if (z < -37) name="Throne Room";
+  document.getElementById("room").textContent=name;
+}
+
+let keys={};
+let yaw=0;
+let pitch=0;
+let verticalSpeed=0;
+let grounded=true;
+let collected=0;
+let started=false;
+let won=false;
+
+window.addEventListener("keydown",e=>{
+  keys[e.code]=true;
+  if (e.code==="Space") e.preventDefault();
+  if (e.code==="KeyR") restart();
+  if (e.code==="KeyE") useDoor();
+});
+window.addEventListener("keyup",e=>keys[e.code]=false);
+
+// Pointer lock mouse look
+renderer.domElement.addEventListener("click",()=>{
+  if(started && !won) renderer.domElement.requestPointerLock();
+});
+document.addEventListener("mousemove",e=>{
+  if(document.pointerLockElement===renderer.domElement) {
+    yaw -= e.movementX*0.002;
+    pitch -= e.movementY*0.002;
+    pitch=THREE.MathUtils.clamp(pitch,-1.1,1.1);
+  }
+});
+
+function useDoor() {
+  let nearest=null;
+  let best=3.2;
+  for(const d of doors) {
+    const distance=Math.hypot(
+      player.position.x-d.x,
+      player.position.z-d.z
+    );
+    if(distance<best) {
+      best=distance;
+      nearest=d;
+    }
+  }
+  if(nearest) {
+    nearest.closed=!nearest.closed;
+    nearest.mesh.visible=nearest.closed;
+    document.getElementById("message").textContent=
+      nearest.closed ? "Door closed" : nearest.name+" opened!";
+    setTimeout(()=>{
+      document.getElementById("message").textContent="";
+    },1300);
+  }
+}
+
+// Collision against walls and closed doors
+function canMove(x,z) {
+  const radius=0.45;
+
+  if(x < -9 || x > 9 || z > 9 || z < -41.5) return false;
+
+  // Room divider walls: opening is x between -2 and 2
+  for(const wallZ of [-10,-24,-36]) {
+    if(Math.abs(z-wallZ)<0.55 && Math.abs(x)>2.25)
+      return false;
+  }
+
+  // Closed doors block the center doorway
+  for(const d of doors) {
+    if(d.closed &&
+       Math.abs(z-d.z)<0.65 &&
+       Math.abs(x)<1.9) return false;
+  }
+
+  return true;
+}
+
+function restart() {
+  player.position.set(0,0,5);
+  yaw=0;
+  pitch=0;
+  verticalSpeed=0;
+  grounded=true;
+  collected=0;
+  won=false;
+
+  for(const c of chests) {
+    c.found=false;
+    c.mesh.visible=true;
+  }
+  for(const d of doors) {
+    d.closed=true;
+    d.mesh.visible=true;
+  }
+
+  document.getElementById("treasure").textContent="0 / 5";
+  document.getElementById("message").textContent="";
+  document.getElementById("room").textContent="Entrance Hall";
+}
+
+document.getElementById("restart").onclick=restart;
+
+document.getElementById("start").onclick=()=>{
+  started=true;
+  document.getElementById("start").style.display="none";
+  renderer.domElement.requestPointerLock();
+};
+
+const clock=new THREE.Clock();
+
+function animate() {
+  requestAnimationFrame(animate);
+  const dt=Math.min(clock.getDelta(),0.04);
+
+  if(started && !won) {
+    let forward=0, side=0;
+    if(keys.KeyW || keys.ArrowUp) forward=1;
+    if(keys.KeyS || keys.ArrowDown) forward=-1;
+    if(keys.KeyA || keys.ArrowLeft) side=-1;
+    if(keys.KeyD || keys.ArrowRight) side=1;
+
+    const speed=(keys.ShiftLeft || keys.ShiftRight)?7:4.2;
+    const direction=new THREE.Vector3(
+      -Math.sin(yaw)*forward + Math.cos(yaw)*side,
+      0,
+      -Math.cos(yaw)*forward - Math.sin(yaw)*side
+    );
+
+    if(direction.lengthSq()>0) {
+      direction.normalize();
+      const nx=player.position.x+direction.x*speed*dt;
+      const nz=player.position.z+direction.z*speed*dt;
+
+      if(canMove(nx,player.position.z)) player.position.x=nx;
+      if(canMove(player.position.x,nz)) player.position.z=nz;
+    }
+
+    if(keys.Space && grounded) {
+      verticalSpeed=6.5;
+      grounded=false;
+    }
+
+    verticalSpeed-=18*dt;
+    player.position.y+=verticalSpeed*dt;
+    if(player.position.y<=0) {
+      player.position.y=0;
+      verticalSpeed=0;
+      grounded=true;
+    }
+
+    // Collect nearby treasure
+    for(const c of chests) {
+      if(!c.found &&
+        player.position.distanceTo(c.mesh.position)<2) {
+        c.found=true;
+        c.mesh.visible=false;
+        collected++;
+        document.getElementById("treasure").textContent=
+          collected+" / 5";
+        document.getElementById("message").textContent=
+          "Treasure collected!";
+        setTimeout(()=>{
+          document.getElementById("message").textContent="";
+        },1000);
+      }
+    }
+
+    // Reach the throne room treasure goal
+    if(player.position.z < -38.5 &&
+       Math.abs(player.position.x)<3) {
+      won=true;
+      document.getElementById("message").textContent=
+        collected===5
+        ? "CASTLE COMPLETE! ALL TREASURE FOUND!"
+        : "THRONE ROOM REACHED! FIND ALL 5 TREASURES!";
+      if(collected===5) document.exitPointerLock?.();
+    }
+
+    updateRoom();
+  }
+
+  // First-person camera
+  camera.position.set(
+    player.position.x,
+    player.position.y+1.65,
+    player.position.z
+  );
+
+  camera.rotation.order="YXZ";
+  camera.rotation.y=yaw;
+  camera.rotation.x=pitch;
+
+  renderer.render(scene,camera);
+}
+animate();
+
+window.addEventListener("resize",()=>{
+  camera.aspect=window.innerWidth/window.innerHeight;
+  camera.updateProjectionMatrix();
+  renderer.setSize(window.innerWidth,window.innerHeight);
+});
+
+restart();
+</script>
+</body>
+</html>
