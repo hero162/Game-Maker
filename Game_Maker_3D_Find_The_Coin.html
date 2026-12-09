@@ -1,0 +1,466 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Game Maker - 3D Find the Coin</title>
+<style>
+body {
+  margin: 0;
+  overflow: hidden;
+  font-family: Arial, sans-serif;
+  background: #152b43;
+}
+canvas { display: block; }
+#hud, #message, #controls {
+  position: absolute;
+  color: white;
+  background: #10243ddd;
+  border: 2px solid #ffd34f;
+  border-radius: 10px;
+  padding: 12px;
+}
+#hud { top: 12px; left: 12px; line-height: 1.6; }
+#message {
+  top: 12px;
+  left: 50%;
+  transform: translateX(-50%);
+  text-align: center;
+  min-width: 220px;
+}
+#controls { bottom: 12px; left: 12px; }
+button {
+  border: 0;
+  border-radius: 8px;
+  padding: 10px 16px;
+  background: #ffd34f;
+  color: #18243a;
+  font-weight: bold;
+  cursor: pointer;
+  margin-top: 8px;
+}
+button:disabled { opacity: .5; cursor: default; }
+</style>
+</head>
+<body>
+
+<div id="hud">
+<b>GAME MAKER</b><br>
+3D COIN CHALLENGE<br>
+Round: <span id="round">1</span><br>
+Wins: <span id="wins">0</span>
+</div>
+
+<div id="message">Watch the coin!</div>
+
+<div id="controls">
+Click a cup to choose it.<br>
+Find the hidden coin!<br>
+<button id="startButton">Start Game</button>
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.min.js"></script>
+<script>
+"use strict";
+
+// Scene
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0x8bc9ed);
+
+const camera = new THREE.PerspectiveCamera(
+  55, window.innerWidth / window.innerHeight, 0.1, 100
+);
+camera.position.set(0, 7, 11);
+camera.lookAt(0, 0.7, 0);
+
+const renderer = new THREE.WebGLRenderer({antialias:true});
+renderer.setSize(window.innerWidth, window.innerHeight);
+renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+renderer.shadowMap.enabled = true;
+document.body.appendChild(renderer.domElement);
+
+// Lights
+scene.add(new THREE.HemisphereLight(0xffffff, 0x59606c, 2));
+
+const sun = new THREE.DirectionalLight(0xffffff, 2.2);
+sun.position.set(-4, 9, 6);
+sun.castShadow = true;
+scene.add(sun);
+
+// Table
+const table = new THREE.Mesh(
+  new THREE.BoxGeometry(12, 0.6, 6),
+  new THREE.MeshStandardMaterial({color:0x80502e, roughness:0.7})
+);
+table.position.y = -0.35;
+table.receiveShadow = true;
+scene.add(table);
+
+// Table top
+const tabletop = new THREE.Mesh(
+  new THREE.BoxGeometry(12.1, 0.12, 6.1),
+  new THREE.MeshStandardMaterial({color:0xb57b43})
+);
+tabletop.position.y = 0;
+scene.add(tabletop);
+
+// Coin
+const coin = new THREE.Mesh(
+  new THREE.CylinderGeometry(0.42, 0.42, 0.12, 40),
+  new THREE.MeshStandardMaterial({
+    color:0xffd21c,
+    metalness:0.8,
+    roughness:0.25,
+    emissive:0x493000
+  })
+);
+coin.rotation.x = Math.PI / 2;
+coin.position.set(-3, 0.12, 0);
+coin.visible = false;
+scene.add(coin);
+
+// Coin decoration
+const coinMark = new THREE.Mesh(
+  new THREE.TorusGeometry(0.2, 0.035, 8, 24),
+  new THREE.MeshStandardMaterial({color:0xfff2a1, metalness:0.7})
+);
+coinMark.rotation.x = Math.PI / 2;
+coinMark.position.set(-3, 0.19, 0);
+coinMark.visible = false;
+scene.add(coinMark);
+
+// Cup material
+const cupMaterials = [
+  new THREE.MeshStandardMaterial({color:0xe53935, roughness:0.3}),
+  new THREE.MeshStandardMaterial({color:0x2478e8, roughness:0.3}),
+  new THREE.MeshStandardMaterial({color:0x27a95b, roughness:0.3})
+];
+
+const positions = [-3, 0, 3];
+const cups = [];
+
+// Build cups using a lathe shape
+const cupShape = [
+  new THREE.Vector2(0.42, 0),
+  new THREE.Vector2(0.48, 0.08),
+  new THREE.Vector2(0.58, 0.8),
+  new THREE.Vector2(0.7, 1.1)
+];
+
+const cupGeometry = new THREE.LatheGeometry(cupShape, 40);
+
+function createCup(index) {
+  const group = new THREE.Group();
+
+  const cup = new THREE.Mesh(cupGeometry, cupMaterials[index]);
+  cup.castShadow = true;
+  cup.receiveShadow = true;
+  group.add(cup);
+
+  // Cup rim
+  const rim = new THREE.Mesh(
+    new THREE.TorusGeometry(0.7, 0.055, 10, 40),
+    cupMaterials[index]
+  );
+  rim.rotation.x = Math.PI / 2;
+  rim.position.y = 1.08;
+  group.add(rim);
+
+  // Decorative stripe
+  const stripe = new THREE.Mesh(
+    new THREE.TorusGeometry(0.56, 0.035, 8, 40),
+    new THREE.MeshStandardMaterial({color:0xffe9a1})
+  );
+  stripe.position.y = 0.65;
+  group.add(stripe);
+
+  group.position.set(positions[index], 0.08, 0);
+  scene.add(group);
+
+  cups.push({
+    group: group,
+    home: index,
+    selected: false
+  });
+}
+
+for (let i = 0; i < 3; i++) createCup(i);
+
+// Game state
+let round = 1;
+let wins = 0;
+let winningCup = 0;
+let playing = false;
+let busy = false;
+let revealed = false;
+
+let animations = [];
+let clock = new THREE.Clock();
+
+const message = document.getElementById("message");
+const startButton = document.getElementById("startButton");
+
+function setMessage(text) {
+  message.textContent = text;
+}
+
+function updateHUD() {
+  document.getElementById("round").textContent = round;
+  document.getElementById("wins").textContent = wins;
+}
+
+function animateMove(object, target, duration, done) {
+  animations.push({
+    object: object,
+    start: object.position.clone(),
+    target: target.clone(),
+    duration: duration,
+    elapsed: 0,
+    done: done
+  });
+}
+
+// Start a new round
+function startGame() {
+  if (busy) return;
+
+  playing = false;
+  busy = true;
+  revealed = false;
+  startButton.disabled = true;
+
+  cups.forEach((cup, i) => {
+    cup.group.position.set(positions[i], 0.08, 0);
+  });
+
+  winningCup = Math.floor(Math.random() * 3);
+
+  coin.position.set(positions[winningCup], 0.12, 0);
+  coinMark.position.set(positions[winningCup], 0.19, 0);
+
+  coin.visible = true;
+  coinMark.visible = true;
+
+  setMessage("Watch carefully! The coin is under a cup!");
+
+  // Lift the cups to show the coin
+  let completed = 0;
+
+  cups.forEach(cup => {
+    animateMove(
+      cup.group,
+      new THREE.Vector3(cup.group.position.x, 1.4, 0),
+      0.5,
+      () => {
+        completed++;
+        if (completed === 3) lowerCups();
+      }
+    );
+  });
+}
+
+function lowerCups() {
+  let completed = 0;
+
+  cups.forEach(cup => {
+    animateMove(
+      cup.group,
+      new THREE.Vector3(cup.group.position.x, 0.08, 0),
+      0.5,
+      () => {
+        completed++;
+        if (completed === 3) {
+          coin.visible = false;
+          coinMark.visible = false;
+          shuffleCups();
+        }
+      }
+    );
+  });
+}
+
+// Swap two cups while keeping the hidden coin with its cup
+function swapCups(a, b, callback) {
+  const cupA = cups[a];
+  const cupB = cups[b];
+
+  const xA = cupA.group.position.x;
+  const xB = cupB.group.position.x;
+
+  const midA = (xA + xB) / 2;
+  const lift = 0.8;
+
+  const duration = 0.42;
+
+  animations.push({
+    custom: true,
+    elapsed: 0,
+    duration: duration,
+    update: (t) => {
+      const smooth = t*t*(3-2*t);
+      const arc = Math.sin(Math.PI*t)*lift;
+
+      cupA.group.position.x = xA + (xB-xA)*smooth;
+      cupB.group.position.x = xB + (xA-xB)*smooth;
+
+      cupA.group.position.y = 0.08 + arc;
+      cupB.group.position.y = 0.08 + arc;
+    },
+    done: () => {
+      cupA.group.position.set(xB,0.08,0);
+      cupB.group.position.set(xA,0.08,0);
+      if (callback) callback();
+    }
+  });
+}
+
+function shuffleCups() {
+  setMessage("The cups are shuffling! Follow the coin!");
+
+  const swaps = [];
+  for (let i=0; i<7; i++) {
+    let a = Math.floor(Math.random()*3);
+    let b = Math.floor(Math.random()*3);
+    while (b===a) b = Math.floor(Math.random()*3);
+    swaps.push([a,b]);
+  }
+
+  let index = 0;
+
+  function nextSwap() {
+    if (index >= swaps.length) {
+      playing = true;
+      busy = false;
+      setMessage("Choose the cup hiding the coin!");
+      startButton.disabled = false;
+      startButton.textContent = "New Round";
+      return;
+    }
+
+    const [a,b] = swaps[index++];
+    swapCups(a,b,nextSwap);
+  }
+
+  nextSwap();
+}
+
+// Cup selection
+const raycaster = new THREE.Raycaster();
+const pointer = new THREE.Vector2();
+
+renderer.domElement.addEventListener("pointerdown", event => {
+  if (!playing || busy || revealed) return;
+
+  const rect = renderer.domElement.getBoundingClientRect();
+
+  pointer.x = ((event.clientX-rect.left)/rect.width)*2-1;
+  pointer.y = -((event.clientY-rect.top)/rect.height)*2+1;
+
+  raycaster.setFromCamera(pointer,camera);
+
+  const cupMeshes = [];
+  cups.forEach(c => {
+    c.group.traverse(obj => {
+      if (obj.isMesh) {
+        obj.userData.cup = c;
+        cupMeshes.push(obj);
+      }
+    });
+  });
+
+  const hits = raycaster.intersectObjects(cupMeshes,false);
+
+  if (hits.length > 0) {
+    chooseCup(hits[0].object.userData.cup);
+  }
+});
+
+function chooseCup(cup) {
+  if (!playing || revealed) return;
+
+  playing = false;
+  revealed = true;
+  busy = true;
+
+  if (cups.indexOf(cup) === winningCup) {
+    wins++;
+    setMessage("CORRECT! You found the gold coin!");
+  } else {
+    setMessage("Not this cup! Better luck next time!");
+  }
+
+  updateHUD();
+
+  // Reveal all three cups
+  let completed = 0;
+
+  cups.forEach(c => {
+    animateMove(
+      c.group,
+      new THREE.Vector3(c.group.position.x,1.4,0),
+      0.65,
+      () => {
+        completed++;
+        if (completed === 3) {
+          coin.visible = true;
+          coinMark.visible = true;
+          busy = false;
+          startButton.disabled = false;
+          startButton.textContent = "Play Again";
+        }
+      }
+    );
+  });
+}
+
+startButton.addEventListener("click", () => {
+  if (!busy) {
+    if (revealed) round++;
+    updateHUD();
+    startGame();
+  }
+});
+
+// Animation loop
+function update() {
+  requestAnimationFrame(update);
+
+  const dt = Math.min(clock.getDelta(),0.04);
+
+  for (let i=animations.length-1;i>=0;i--) {
+    const a=animations[i];
+    a.elapsed+=dt;
+    const t=Math.min(a.elapsed/a.duration,1);
+
+    if (a.custom) {
+      a.update(t);
+    } else {
+      const smooth=t*t*(3-2*t);
+      a.object.position.lerpVectors(a.start,a.target,smooth);
+    }
+
+    if (t>=1) {
+      if (a.done) a.done();
+      animations.splice(i,1);
+    }
+  }
+
+  // Coin shine
+  coin.rotation.y+=dt*1.5;
+  coinMark.rotation.z+=dt*1.5;
+
+  renderer.render(scene,camera);
+}
+
+update();
+updateHUD();
+
+addEventListener("resize",()=>{
+  camera.aspect=innerWidth/innerHeight;
+  camera.updateProjectionMatrix();
+  renderer.setSize(innerWidth,innerHeight);
+});
+</script>
+</body>
+</html>
